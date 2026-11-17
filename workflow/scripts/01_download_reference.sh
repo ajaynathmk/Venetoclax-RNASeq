@@ -8,6 +8,7 @@ OUTDIR="${2:-resources}"
 BASE="https://ftp.ensembl.org/pub/release-${RELEASE}"
 
 CDNA="Homo_sapiens.GRCh38.cdna.all.fa.gz"
+NCRNA="Homo_sapiens.GRCh38.ncrna.fa.gz"
 GTF="Homo_sapiens.GRCh38.${RELEASE}.gtf.gz"
 
 mkdir -p "$OUTDIR"
@@ -25,6 +26,7 @@ fetch () {            # fetch <url> <file>
 }
 
 fetch "$BASE/fasta/homo_sapiens/cdna/$CDNA" "$CDNA"
+fetch "$BASE/fasta/homo_sapiens/ncrna/$NCRNA" "$NCRNA"
 fetch "$BASE/gtf/homo_sapiens/$GTF"         "$GTF"
 
 ls -lh "$OUTDIR"
