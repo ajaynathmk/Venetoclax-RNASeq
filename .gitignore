@@ -1,0 +1,18 @@
+# Snakemake working folders
+.snakemake/
+
+# Large or regenerated data
+data/
+resources/
+results/
+results_test/
+
+# Your own scratch notes and experiments
+docs/Notes.md
+
+# R / Python / editor
+.Rhistory
+.RData
+__pycache__/
+*.pyc
+.vscode/

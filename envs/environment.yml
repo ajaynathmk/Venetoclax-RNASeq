@@ -1,0 +1,30 @@
+name: venetoclax-rnaseq
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pandas
+  - snakemake-minimal>=9,<10
+  - wget
+  # --- command-line tools ---
+  - salmon=1.10.3
+  - fastp=0.23.4
+  - fastqc=0.12.1
+  - multiqc=1.25
+  # --- R and packages ---
+  - r-base=4.3
+  - r-readr
+  - r-dplyr
+  - r-tidyr
+  - r-ggplot2
+  - r-ggrepel
+  - r-pheatmap
+  - r-msigdbr
+  - bioconductor-deseq2
+  - bioconductor-tximport
+  - bioconductor-apeglm
+  - bioconductor-clusterprofiler
+  - bioconductor-org.hs.eg.db
+  - bioconductor-fgsea
