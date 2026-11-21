@@ -72,6 +72,8 @@ rule fetch_fastq:
     params:
         outdir = RAW,
         npairs = NPAIRS,
+    resources:
+        net = 1
     shell:
         'bash workflow/scripts/04_fetch_fastq.sh {wildcards.run} {params.outdir} "{params.npairs}"'
 
