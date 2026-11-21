@@ -1,0 +1,8 @@
+# paths and settings; change them here, not in the Snakefile
+samples: config/samples.csv
+reference_dir: resources/gencode_v46
+index_mode: nodecoy        # decoy-aware needs more RAM than this machine has
+threads: 4
+test_mode: false           # true = first test_pairs read pairs only, outputs in results_test/workflow/
+test_pairs: 200000
+gencode_release: 46
