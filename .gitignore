@@ -16,3 +16,4 @@ docs/Notes.md
 __pycache__/
 *.pyc
 .vscode/
+scratch/
