@@ -1,0 +1,65 @@
+\section{Methods}
+\label{sec:methods}
+\subsection{Reference}
+\label{sec:ref}
+We used GENCODE release 46 \citep{Frankish2023} (Ensembl 112 gene set, GRCh38.p14, May 2024): the comprehensive gene annotation GTF (reference chromosomes), the transcript FASTA and the primary-assembly genome FASTA. GENCODE was chosen because the FASTA and the GTF are a matched pair: the transcript IDs of the two files showed no differences. A first attempt with Ensembl 112 FASTA and GTF files gave mismatches caused by transcripts on alternative scaffolds. Release 46 was preferred over the newest release (v50) for stability; an exact match to the annotation used by the authors is not needed, only consistency between our own genome, FASTA and GTF.
+
+The GTF contains \nTx{} transcripts of \nGenes{} genes. A transcript-to-gene table (transcript, gene, gene name, gene type) was derived from it (\cref{tab:biotype}). Identifiers keep their version suffix, so \texttt{tximport} will be run with \texttt{ignoreTxVersion = FALSE}.
+
+\begin{table}[htbp]
+\centering
+\caption{Gene types in the transcript-to-gene table (eight most frequent). Generated from \texttt{tx2gene.tsv}.}
+\label{tab:biotype}
+\small
+\input{tables/biotype_table}
+\end{table}
+
+\subsection{Salmon index}
+\label{sec:index}
+The index was built with Salmon 1.10.3 \citep{Patro2017}, with $k=31$ and \texttt{--gencode}, which truncates the FASTA headers at the first pipe so that transcript names match the transcript-to-gene table. The index contains transcripts only, without genome decoys \citep{Srivastava2020}. A decoy-aware build (3.78 billion indexed bases) did not finish within 2.5\,h and was stopped, and an earlier attempt had been killed by the out-of-memory handler with 14\,GB of RAM (\cref{sec:res-index}). By default Salmon removes transcripts with a sequence identical to another one (889 transcripts here), and about 49 entries of 31\,nt or shorter cannot be indexed.
+
+\subsection{Quality control and trimming}
+Raw and trimmed reads were checked with FastQC \citep{FastQC}. Reads were trimmed with fastp \citep{Chen2018} using the Nextera read-through adapter \texttt{CTGTCTCTTATACACATCT} for both mates and a minimum read length of 36\,nt, with fastp's default quality filtering. The script verifies that both trimmed mates contain the same number of reads. The reports of all tools were combined with MultiQC \citep{Ewels2016}.
+
+\subsection{Quantification}
+Each sample was quantified with \texttt{salmon quant -l A --validateMappings --seqBias --gcBias -p 4}. The trimmed files of both lanes of a sample are passed together, so one \texttt{quant.sf} results per sample. The library type was detected automatically. The script prints the library type and mapping rate and warns below 60\% mapping.
+
+\subsection{Workflow}
+The pipeline is a Snakemake workflow \citep{Molder2021} (version 9.27.1) with one rule per stage: reference download, transcript-to-gene table, Salmon index, FASTQ download, QC and trimming, quantification and MultiQC (\cref{fig:workflow}). Each rule calls a numbered shell script that skips work already done. Paths and settings are in \texttt{config/config.yaml}. Raw and trimmed FASTQ files are declared temporary and are deleted once used, because disk space was limited. A test mode (first 200,000 read pairs of each run) was used to validate the workflow before the full run.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.88,transform shape,
+  box/.style={draw,rounded corners,align=center,minimum height=0.95cm,minimum width=2.5cm,font=\footnotesize,fill=blue!6,inner sep=4pt},
+  data/.style={draw,align=center,minimum height=0.95cm,minimum width=2.5cm,font=\footnotesize,fill=orange!10,inner sep=4pt},
+  future/.style={draw,dashed,rounded corners,align=center,minimum height=0.95cm,minimum width=2.8cm,font=\footnotesize,fill=gray!10,inner sep=4pt},
+  arr/.style={-{Latex[length=2mm]},thick}]
+  \node[data] (ena) at (0,0) {ENA run table\\PRJNA679952};
+  \node[box]  (fetch) at (3.5,0) {Fetch FASTQ\\(\texttt{04})};
+  \node[box]  (qc) at (7,0) {FastQC + fastp\\(\texttt{05})};
+  \node[box]  (quant) at (10.5,0) {Salmon quant\\2 lanes $\to$ 1 sample\\(\texttt{06})};
+  \node[data] (ref) at (0,-2.4) {GENCODE v46\\GTF + transcripts};
+  \node[box]  (idx) at (3.5,-2.4) {Salmon index\\(\texttt{01}, \texttt{03})};
+  \node[box]  (t2g) at (7,-2.4) {tx2gene\\(\texttt{02})};
+  \node[box]  (mqc) at (7,1.9) {MultiQC};
+  \node[future] (de) at (10.5,-2.4) {tximport $\to$ DESeq2\\enrichment (pending)};
+  \draw[arr] (ena) -- (fetch);
+  \draw[arr] (fetch) -- (qc);
+  \draw[arr] (qc) -- (quant);
+  \draw[arr] (ref) -- (idx);
+  \draw[arr] (idx) -- (t2g);
+  \draw[arr] (idx.north) -- ++(0,0.9) -| ([xshift=-0.6cm]quant.south);
+  \draw[arr] (qc) -- (mqc);
+  \draw[arr] (quant.south) ++(0.6,0) -- ([xshift=0.6cm]de.north);
+  \draw[arr,dashed] (t2g) -- (de);
+\end{tikzpicture}
+\caption{Workflow structure. Solid boxes are finished steps (script numbers in parentheses); the dashed box is not yet run.}
+\label{fig:workflow}
+\end{figure}
+
+\subsection{Compute environment}
+All software is installed in one micromamba environment (\texttt{venetoclax-rnaseq}, \cref{app:software}). The analysis ran on a single consumer PC under WSL2 (Ubuntu 24.04) with 6 cores and 14\,GB of RAM for WSL.
+
+\subsection{Differential expression and enrichment (planned)}
+\label{sec:de-methods}
+\todo{Methods for Phases 6--7 are not final. Planned: tximport at gene level (\texttt{ignoreTxVersion = FALSE}) \citep{Soneson2015}; DESeq2 \citep{Love2014} with design \texttt{\textasciitilde{} cell\_line + treatment}; PCA and sample-distance checks; apeglm shrinkage \citep{Zhu2019}; fgsea \citep{Korotkevich2021} and clusterProfiler \citep{Wu2021} enrichment; validation against the authors' GEO count matrix. Fill in thresholds, gene sets and software versions after the analysis has been run.}

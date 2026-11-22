@@ -1,0 +1,64 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[nameinlink]{cleveref}
+\usepackage[colorinlistoftodos,textsize=footnotesize]{todonotes}
+
+\setstretch{1.08}
+\captionsetup{font=small,labelfont=bf}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,columns=fullflexible,keepspaces=true}
+
+% Placeholder for anything marked PENDING in PROJECT_CONTEXT.md.
+\let\origtodo\todo
+\renewcommand{\todo}[1]{\origtodo[inline,color=yellow!40]{#1}}
+% Pending analysis block (visible box, no invented content).
+\newcommand{\pending}[1]{\par\medskip\noindent\fbox{\parbox{0.94\linewidth}{\small\textbf{PENDING.} #1}}\medskip}
+
+% Numbers generated from the repository by scripts/make_tables.py
+\input{tables/numbers}
+
+\title{\textbf{Transcriptional response of Ph-like acute lymphoblastic leukaemia cell lines to venetoclax: a reproducible Salmon / DESeq2 workflow}}
+\author{Ajay\\[0.2em]\small M.Sc.\ Life Science Informatics, TH Deggendorf}
+\date{\today\\[0.3em]\small \textit{Work in progress: quantification complete, differential expression pending}}
+
+\begin{document}
+\maketitle
+
+\input{sections/00_abstract}
+\tableofcontents
+\newpage
+
+\input{sections/01_introduction}
+\input{sections/02_data}
+\input{sections/03_methods}
+\input{sections/04_results}
+\input{sections/05_discussion}
+\input{sections/06_reproducibility}
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\appendix
+\input{sections/07_appendix}
+
+\end{document}

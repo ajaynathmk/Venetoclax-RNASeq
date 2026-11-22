@@ -17,3 +17,25 @@ __pycache__/
 *.pyc
 .vscode/
 scratch/
+
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# LaTeX: ignore everything except the report source and what it needs
+LaTeX/*
+!LaTeX/main.tex
+!LaTeX/references.bib
+!LaTeX/Makefile
+!LaTeX/sections/
+!LaTeX/tables/
+!LaTeX/scripts/
+!LaTeX/figures/
+# compiled PDF stays out while the report is a draft; later add: !LaTeX/main.pdf

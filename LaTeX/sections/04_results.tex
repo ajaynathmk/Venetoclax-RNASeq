@@ -1,0 +1,57 @@
+\section{Results}
+\label{sec:results}
+\subsection{Salmon index}
+\label{sec:res-index}
+The transcript-only index was built in about four minutes. In the quantification metadata Salmon reports 253,181 valid targets. The transcript-only index contains 198 million bases and 150.8 million distinct 31-mers, against 3.78 billion bases and 2.66 billion distinct 31-mers for the decoy-aware input (\cref{tab:index}). The decoy-aware build was stopped after more than 2.5\,h and could not be completed in the available memory. We did not determine why its last stage stalled.
+
+\begin{table}[htbp]
+\centering
+\caption{Transcript-only and decoy-aware Salmon index builds on the same machine.}
+\label{tab:index}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & Transcripts only & Transcripts + genome \\
+\midrule
+Sequence indexed & 198 Mb & 3.78 Gb \\
+Distinct 31-mers & 150.8 M & 2.66 G \\
+Outcome & about 4 min, complete & $>$2.5 h, stopped \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Test-mode validation}
+A 200,000-pair subset of run SRR13103044 (MHHCALL4, DMSO) was processed by hand, then with the scripts, then with the Snakemake workflow in test mode. For the pilot run Salmon detected an unstranded library (\texttt{IU}) and assigned 91.7\% of the read pairs. The most abundant genes were housekeeping genes (e.g.\ \textit{ACTB}, \textit{EEF1A1}) and lymphoid-precursor markers (\textit{DNTT}, \textit{CD74}), as expected for a B-ALL line.
+
+The workflow output for sample MHHCALL4\_DMSO\_1 was compared with a fresh run of the stand-alone scripts. The mapping rates were the same. At transcript level the largest difference was 78 reads for one isoform: Salmon's multi-threaded EM is not fully deterministic, and in groups of near-identical isoforms the reads can be assigned to different members in different runs. After summing to genes the largest difference was 2.7 reads, out of about 360,000 reads in total. Gene-level analysis is therefore used downstream. Only this one sample was compared.
+
+\subsection{Full run}
+The full run completed all 38 Snakemake jobs; the elapsed time after the last restart was 6\,h\,6\,min. Downloading was the bottleneck. ENA gave about 1\,MB/s from the home connection, and the rate improved to roughly 2--6\,MB/s through the university VPN and WSL mirrored networking. A network MTU of 1280 in WSL also limited the speed. At the end no raw or trimmed FASTQ files were left, as intended.
+
+\subsection{Read quality and trimming}
+The 24 runs contained \pairsRaw{} million read pairs (\cref{tab:qc}); \pairsPass{} million (\passPct\%) passed filtering. Across the 24 runs the post-filter Q30 rate was \qThirtyMin--\qThirtyMax\%, the fraction of passing read pairs \runPassMin--\runPassMax\% and the GC content \gcMin--\gcMax\%. FastQC duplication levels were 47--57\%, which is expected for RNA-seq, the median read length was 150\,bp and the average length after trimming 130--147\,bp. The two lanes of a sample looked alike.
+
+The share of reads with trimmed adapter differed between samples, from 7\% to 34\%, but agreed between the two lanes of the same sample. This looks like a library effect (fragment size) and does not follow treatment. Salmon's mean fragment length estimate ranges from \fldMin{} to \fldMax\,bp across samples. No sample was an outlier and none was excluded.
+\todo{Adapter content after trimming was flat in FastQC on the test data; the check for the full data in the MultiQC report is still pending.}
+
+\begin{table}[htbp]
+\centering
+\caption{Sequencing and quantification summary per sample (generated from the fastp reports and Salmon metadata). Counts are in millions and are summed over both lanes. Mapped: fragments assigned by Salmon. Rate: Salmon mapping rate. Adapter: mean percentage of reads with trimmed adapter over the two lanes.}
+\label{tab:qc}
+\small
+\input{tables/qc_table}
+\end{table}
+
+\subsection{Quantification}
+All 12 samples have library type \allLibs, a compatible-fragment ratio of \minCFR\% and a 5$'$/3$'$ bias of 0.5, so no strand-specific settings were needed. Mapping rates were \mapMin--\mapMax\% (mean \mapMean\%). The number of assigned fragments ranged from \fragMin{} to \fragMax{} million, a \fragFold-fold spread in depth that the DESeq2 size factors will account for (\cref{fig:depth}).
+
+\begin{figure}[htbp]
+\centering
+\input{tables/depth_plot}
+\caption{Fragments assigned by Salmon per sample (both lanes combined).}
+\label{fig:depth}
+\end{figure}
+
+\subsection{Differential expression, enrichment and validation}
+\pending{Phase 6 (tximport, DESeq2 with \texttt{\textasciitilde{} cell\_line + treatment}, PCA and sample distances, apeglm shrinkage), Phase 7 (fgsea and clusterProfiler enrichment) and Phase 8 (comparison with the authors' GEO count matrix) have not been run. No results are reported.}
+\todo{Add results of Phases 6--8 here.}

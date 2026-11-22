@@ -1,0 +1,30 @@
+\section{Sample sheet: run accessions}
+\label{app:runs}
+\begin{table}[htbp]
+\centering
+\caption{Sequencing runs (lanes) per sample, from \texttt{config/samples.csv}.}
+\small
+\input{tables/runs_table}
+\end{table}
+
+\section{Software versions}
+\label{app:software}
+\begin{table}[htbp]
+\centering
+\caption{Pinned versions from \texttt{envs/environment.yml} and the Snakemake log.}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Tool & Version \\
+\midrule
+Salmon & 1.10.3 \\
+fastp & 0.23.4 \\
+FastQC & 0.12.1 \\
+MultiQC & 1.25 \\
+Snakemake & 9.27.1 \\
+Python / R & 3.11 / 4.3 \\
+Reference & GENCODE release 46, GRCh38.p14 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\todo{Add the DESeq2, tximport, apeglm, fgsea and clusterProfiler versions from the environment after Phase 6.}

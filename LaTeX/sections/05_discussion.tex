@@ -1,0 +1,14 @@
+\section{Discussion and limitations}
+The 12 samples are of uniform technical quality: read quality, filtering yield, GC content, library type, mapping rate and depth fall in narrow ranges, the two lanes of each sample agree and no sample was excluded. The counts are therefore suitable for the planned differential expression analysis.
+
+\paragraph{No genome decoys.} The Salmon index contains transcripts only, because the decoy-aware build did not fit in memory. Without decoys, fragments from unannotated genomic sequence can be assigned to similar annotated transcripts \citep{Srivastava2020}. The mapping rate of about 90\% does not measure this. We did not test its effect. A partial decoy set or a larger machine could be used in future work.
+
+\paragraph{Replication.} There are two replicates per condition and cell line, which limits power, especially for per-line comparisons. We use the authors' labelling of replicates; independence of the cultures is not documented in the metadata.
+
+\paragraph{Isoform-level estimates.} Isoform-level Salmon estimates are not exactly reproducible between runs, so the analysis is done at gene level.
+
+\paragraph{Computing environment.} The work was done on a single consumer PC with a slow connection. This shaped the design of the workflow (temporary files, per-run downloads), not the results.
+
+\paragraph{Adapter content.} The variation in adapter content between samples is probably a fragment-size effect of the libraries. We did not correct for it.
+
+\todo{Add limitations of the differential expression analysis (e.g.\ the 72\,h exposure, possible dose differences between cell lines, apoptosis-related secondary effects) once the design and treatment doses are checked against the source study.}

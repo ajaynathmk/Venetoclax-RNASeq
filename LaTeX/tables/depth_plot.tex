@@ -1,0 +1,11 @@
+\begin{tikzpicture}
+\begin{axis}[width=0.95\linewidth,height=6.2cm,ybar,bar width=7pt,
+  ylabel={Assigned fragments (millions)},
+  symbolic x coords={MHHCALL4-DMSO-1,MHHCALL4-DMSO-2,MHHCALL4-Ven-1,MHHCALL4-Ven-2,MUTZ5-DMSO-1,MUTZ5-DMSO-2,MUTZ5-Ven-1,MUTZ5-Ven-2,TVA1-DMSO-1,TVA1-DMSO-2,TVA1-Ven-1,TVA1-Ven-2},
+  xtick=data,x tick label style={rotate=45,anchor=east,font=\scriptsize},
+  ymin=0,ymax=50,enlarge x limits=0.06,ymajorgrids,grid style={gray!25},
+  nodes near coords,every node near coord/.append style={font=\tiny,rotate=90,anchor=west},
+  nodes near coords align={vertical},point meta=y]
+\addplot[fill=blue!45,draw=blue!60!black] coordinates {(MHHCALL4-DMSO-1,31.3) (MHHCALL4-DMSO-2,32.1) (MHHCALL4-Ven-1,30.7) (MHHCALL4-Ven-2,26.3) (MUTZ5-DMSO-1,36.8) (MUTZ5-DMSO-2,31.3) (MUTZ5-Ven-1,40.0) (MUTZ5-Ven-2,36.0) (TVA1-DMSO-1,34.8) (TVA1-DMSO-2,32.5) (TVA1-Ven-1,41.6) (TVA1-Ven-2,29.2)};
+\end{axis}
+\end{tikzpicture}
