@@ -67,8 +67,8 @@ rule salmon_index:
 
 rule fetch_fastq:
     output:
-        r1 = RAW + "/{run}_1.fastq.gz",
-        r2 = RAW + "/{run}_2.fastq.gz",
+        r1 = temp(RAW + "/{run}_1.fastq.gz"),
+        r2 = temp(RAW + "/{run}_2.fastq.gz"),
     params:
         outdir = RAW,
         npairs = NPAIRS,
