@@ -27,9 +27,17 @@ fetch_one() {
         lines=$(zcat "$tmp" | wc -l)
         [[ "$lines" -eq $((NPAIRS * 4)) ]] || { echo "ERROR: $dest has $lines lines" >&2; rm -f "$tmp"; exit 1; }
     else
-        wget -c -q --show-progress -O "$tmp" "https://$url"
+        # full download: retry network drops, and redo from scratch if the file is corrupt
+        local attempt
+        for attempt in 1 2 3; do
+            wget -c -q --show-progress --tries=20 --retry-connrefused \
+                 --waitretry=10 --timeout=60 -O "$tmp" "https://$url" || true
+            if gzip -t "$tmp" 2>/dev/null; then break; fi
+            echo "WARN: $dest failed the integrity check (attempt $attempt/3), downloading again" >&2
+            rm -f "$tmp"
+        done
     fi
-    gzip -t "$tmp"
+    gzip -t "$tmp"      # after 3 failed attempts this stops the script with an error
     mv "$tmp" "$dest"
     echo "ok: $dest"
 }
