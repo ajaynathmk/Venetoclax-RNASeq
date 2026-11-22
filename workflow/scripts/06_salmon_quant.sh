@@ -48,3 +48,7 @@ echo "ok: $SAMPLE  library=$lib  mapped=${rate}%"
 if [[ "$rate" != NA ]] && awk -v r="$rate" 'BEGIN { exit !(r < 60) }'; then
     echo "WARNING: mapping rate below 60% for $SAMPLE" >&2
 fi
+
+
+
+
