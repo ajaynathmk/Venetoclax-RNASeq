@@ -1,0 +1,688 @@
+---
+title: "Venetoclax vs DMSO in Ph-like ALL cell lines: DESeq2 analysis"
+author: "Ajay"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = normalizePath(".."))   # repo root, if the Rmd is in notebooks/
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+```
+
+# 1. Setup
+
+Libraries and paths. All paths are relative to the repository root.
+
+```{r libraries}
+library(tximport)
+library(readr)
+library(DESeq2)
+
+set.seed(1)
+
+samples_csv <- "config/samples.csv"
+quant_dir   <- "results/quant"
+tx2gene_tsv <- "resources/gencode_v46/tx2gene.tsv"
+
+out_dir <- "results/DESeq2"
+fig_dir <- file.path(out_dir, "figures")
+dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
+
+```
+
+Sanity check: this must print the repo root and `TRUE`.
+
+```{r check-wd}
+getwd()
+stopifnot(file.exists(samples_csv))
+```
+
+# 2. Sample table
+
+`config/samples.csv` has one row per sequencing run (24 rows). Salmon already
+combined the two lanes of each sample, so the DESeq2 sample table has one row
+per sample (12 rows).
+
+```{r coldata}
+runs <- read_csv(samples_csv, show_col_types = FALSE)
+coldata <- unique(as.data.frame(runs[, setdiff(colnames(runs), "run")]))
+rownames(coldata) <- coldata$sample
+coldata
+```
+
+```{r coldata-check}
+stopifnot(nrow(coldata) == 12)
+table(coldata$cell_line, coldata$treatment)
+```
+
+# 3. Gene-level counts with tximport
+
+Salmon transcript quantifications are summed to genes with the GENCODE v46
+transcript-to-gene table. IDs keep their version suffix in both the Salmon
+output and the table, so `ignoreTxVersion = FALSE`.
+
+```{r tximport}
+files <- file.path(quant_dir, coldata$sample, "quant.sf")
+names(files) <- coldata$sample
+stopifnot(all(file.exists(files)))
+
+tx2gene <- read_tsv(tx2gene_tsv, show_col_types = FALSE)
+
+txi <- tximport(files, type = "salmon", tx2gene = tx2gene[, 1:2],
+                ignoreTxVersion = FALSE)
+```
+
+```{r tximport-check}
+names(txi)
+dim(txi$counts)
+round(colSums(txi$counts) / 1e6, 1)   # million counts per sample
+```
+
+# 4. DESeq2 object
+
+The design is `~ cell_line + treatment`: each cell line has its own baseline,
+and the treatment effect is estimated across the three cell lines. DMSO is the
+reference level, so a positive log2 fold change means higher expression with
+venetoclax.
+
+```{r dds}
+coldata$cell_line <- factor(coldata$cell_line)
+coldata$treatment <- factor(coldata$treatment, levels = c("DMSO", "Venetoclax"))
+
+dds <- DESeqDataSetFromTximport(txi, colData = coldata,
+                                design = ~ cell_line + treatment)
+dds
+```
+
+Genes with almost no counts carry no information. Keep genes with at least
+10 counts in at least 2 samples (the smallest group has 2 replicates).
+
+```{r filter}
+keep <- rowSums(counts(dds) >= 10) >= 2
+table(keep)
+dds <- dds[keep, ]
+nrow(dds)
+```
+
+```{r deseq}
+dds <- DESeq(dds)
+resultsNames(dds)
+nf <- normalizationFactors(dds)
+dim(nf)
+round(exp(colMeans(log(nf))), 2)     # one typical factor per sample
+```
+
+
+# 5. Sample-level QC
+
+Variance-stabilised counts (`blind = TRUE`, so the transformation ignores the
+design) are used for PCA and sample distances. They are for visualisation only;
+the statistical tests use the raw counts.
+
+```{r vst}
+vsd <- vst(dds, blind = TRUE)
+```
+
+```{r plot-style}
+suppressPackageStartupMessages({
+  library(ggplot2); library(ggrepel); library(pheatmap)
+  library(grid); library(patchwork)
+})
+
+# Okabe-Ito colour-blind-safe palette
+pal_cell <- c(MHHCALL4 = "#0072B2", MUTZ5 = "#D55E00", TVA1 = "#009E73")
+pal_trt  <- c(DMSO = "#E69F00", Venetoclax = "#CC79A7")
+col_up <- "#D55E00"
+
+base_family <- "Arial"          # falls back to Liberation Sans/Helvetica if missing
+pt_to_mm    <- 1 / ggplot2::.pt # ggplot text "size" is in mm
+
+# House style: boxed panel, light grid, bold title + grey subtitle, legend at bottom.
+# Text sizes follow journal rules (5-8 pt).
+theme_pub <- function(base_size = 7) {
+  theme_bw(base_size = base_size, base_family = base_family) +
+    theme(panel.border     = element_rect(colour = "grey20", fill = NA, linewidth = 0.4),
+          panel.grid.major = element_line(colour = "grey92", linewidth = 0.3),
+          panel.grid.minor = element_blank(),
+          axis.text        = element_text(colour = "grey25", size = 6),
+          axis.title       = element_text(size = 7),
+          axis.ticks       = element_line(colour = "grey20", linewidth = 0.3),
+          plot.title       = element_text(size = 8, face = "bold"),
+          plot.subtitle    = element_text(size = 6, colour = "grey30"),
+          plot.title.position = "plot",
+          plot.tag         = element_text(size = 8, face = "bold"),
+          legend.position  = "bottom",
+          legend.text      = element_text(size = 6),
+          legend.title     = element_text(size = 7),
+          legend.key       = element_blank(),
+          legend.key.size  = unit(3, "mm"),
+          plot.margin      = margin(4, 4, 4, 4))
+}
+
+# power-of-ten axis labels instead of 1e+03
+lab_pow10 <- scales::trans_format("log10", scales::math_format(10^.x))
+
+# vector PDF (embedded fonts) + 300 dpi PNG preview; sizes in mm (single column 89, double 183)
+save_fig <- function(plot, name, width_mm = 89, height_mm = 80, dir = fig_dir) {
+  w <- width_mm / 25.4; h <- height_mm / 25.4
+  ggsave(file.path(dir, paste0(name, ".pdf")), plot,
+         width = w, height = h, device = cairo_pdf)
+  ggsave(file.path(dir, paste0(name, ".png")), plot,
+         width = w, height = h, dpi = 300)
+}
+save_grid <- function(gt, name, width_mm = 120, height_mm = 100) {
+  w <- width_mm / 25.4; h <- height_mm / 25.4
+  cairo_pdf(file.path(fig_dir, paste0(name, ".pdf")), width = w, height = h)
+  grid.draw(gt); invisible(dev.off())
+  png(file.path(fig_dir, paste0(name, ".png")),
+      width = w, height = h, units = "in", res = 300)
+  grid.draw(gt); invisible(dev.off())
+}
+```
+
+## PCA
+
+Panel a uses all samples (500 most variable genes, the `plotPCA` default). The
+cell line dominates, so the treatment cannot be seen. Panel b subtracts each
+gene's mean within its cell line before the PCA, which removes the cell-line
+effect and shows whether venetoclax moves the samples in a consistent direction.
+Both panels are for visualisation only.
+
+```{r pca, fig.width=7.2, fig.height=3.1}
+show_labels <- TRUE      # set FALSE if the sample names clutter the plot
+
+pca <- plotPCA(vsd, intgroup = c("cell_line", "treatment"), returnData = TRUE)
+pct <- round(100 * attr(pca, "percentVar"), 1)
+
+# cell-line effect removed (each gene centred within its cell line)
+mat   <- assay(vsd)
+cl    <- colData(vsd)$cell_line
+mat_c <- mat
+for (l in levels(cl)) {
+  i <- cl == l
+  mat_c[, i] <- mat[, i] - rowMeans(mat[, i, drop = FALSE])
+}
+top   <- order(apply(mat_c, 1, var), decreasing = TRUE)[1:500]
+pc    <- prcomp(t(mat_c[top, ]))
+pct_c <- round(100 * pc$sdev^2 / sum(pc$sdev^2), 1)
+pca_c <- data.frame(PC1 = pc$x[, 1], PC2 = pc$x[, 2], name = colnames(vsd),
+                    cell_line = colData(vsd)$cell_line,
+                    treatment = colData(vsd)$treatment)
+
+pca_layers <- function(labels = TRUE) {
+  c(list(
+      geom_point(size = 2.2, colour = "black", stroke = 0.3, alpha = 0.8),
+      scale_fill_manual(values = pal_cell, name = "Cell line"),
+      scale_colour_manual(values = pal_cell, guide = "none"),
+      scale_shape_manual(values = c(DMSO = 21, Venetoclax = 24), name = "Treatment"),
+      guides(fill  = guide_legend(override.aes = list(shape = 21)),
+             shape = guide_legend(override.aes = list(fill = "grey70"))),
+      scale_x_continuous(expand = expansion(mult = 0.15)),
+      scale_y_continuous(expand = expansion(mult = 0.15))),
+    if (labels) list(
+      geom_text_repel(aes(label = name, colour = cell_line), size = 5 * pt_to_mm,
+                      family = base_family, show.legend = FALSE,
+                      min.segment.length = 0, segment.size = 0.2,
+                      box.padding = 0.4, max.overlaps = Inf, seed = 1)))
+}
+
+p_pca_a <- ggplot(pca, aes(PC1, PC2, fill = cell_line, shape = treatment)) +
+  pca_layers() +
+  labs(x = paste0("PC1: ", pct[1], "% variance"),
+       y = paste0("PC2: ", pct[2], "% variance")) +
+  theme_pub()
+
+p_pca_b <- ggplot(pca_c, aes(PC1, PC2, fill = cell_line, shape = treatment)) +
+  pca_layers() +
+  labs(x = paste0("PC1: ", pct_c[1], "% variance"),
+       y = paste0("PC2: ", pct_c[2], "% variance")) +
+  theme_pub()
+
+fig_pca <- p_pca_a + p_pca_b + plot_layout(guides = "collect") +
+  plot_annotation(
+    title = "Principal component analysis of samples",
+    subtitle = paste0("Variance-stabilised counts, 500 most variable of ", nrow(vsd),
+                      " genes (total count >= 10); b: gene means within each cell line removed"),
+    tag_levels = "a",
+    theme = theme(plot.title    = element_text(size = 8, face = "bold", family = base_family),
+                  plot.subtitle = element_text(size = 6, colour = "grey30", family = base_family))) &
+  theme(legend.position = "bottom")
+fig_pca
+save_fig(fig_pca, "pca_panels", 183, 78)
+```
+
+## Sample distances
+
+```{r sample-distance, fig.width=4.7, fig.height=3.9}
+sd_mat <- as.matrix(dist(t(assay(vsd))))
+ann <- data.frame(`Cell line` = colData(vsd)$cell_line,
+                  Treatment   = colData(vsd)$treatment,
+                  row.names   = colnames(vsd), check.names = FALSE)
+ann_col <- list(`Cell line` = pal_cell, Treatment = pal_trt)
+
+# colour-bar ticks, with the title placed as the top label of the bar
+mx   <- max(sd_mat)
+brks <- pretty(c(0, mx), n = 4)
+brks <- brks[brks <= mx & (mx - brks) > 0.1 * mx]
+
+ph <- pheatmap(sd_mat,
+               clustering_distance_rows = as.dist(sd_mat),
+               clustering_distance_cols = as.dist(sd_mat),
+               annotation_col = ann, annotation_row = ann, annotation_colors = ann_col,
+               color = colorRampPalette(rev(RColorBrewer::brewer.pal(9, "Blues")))(255),
+               border_color = NA, fontsize = 6,
+               treeheight_row = 15, treeheight_col = 15,
+               legend_breaks = c(brks, mx),
+               legend_labels = c(brks, "Euclidean\ndistance"),
+               main = "Sample-to-sample distances (Euclidean, VST counts)", silent = TRUE)
+i <- which(ph$gtable$layout$name == "main")      # bold 8 pt title, like the other figures
+if (length(i)) ph$gtable$grobs[[i]]$gp <- gpar(fontsize = 8, fontface = "bold")
+gt <- gtable::gtable_add_padding(ph$gtable, unit(c(3, 2, 2, 2), "mm"))
+grid.newpage(); grid.draw(gt)
+save_grid(gt, "sample_distance", 125, 105)
+```
+
+# 6. Differential expression: venetoclax vs DMSO
+
+```{r results}
+res <- results(dds, name = "treatment_Venetoclax_vs_DMSO", alpha = 0.05)
+summary(res)
+```
+
+Log2 fold changes of low-count genes are noisy, so we shrink them with apeglm
+(for ranking and plotting; the p-values stay as they are).
+
+```{r shrink}
+res_shr <- lfcShrink(dds, coef = "treatment_Venetoclax_vs_DMSO",
+                     type = "apeglm", res = res)
+```
+
+```{r results-table}
+gene_info <- unique(as.data.frame(tx2gene[, c("gene_id", "gene_name", "gene_type")]))
+res_df <- as.data.frame(res_shr)
+res_df$gene_id <- rownames(res_df)
+res_df <- merge(res_df, gene_info, by = "gene_id", all.x = TRUE)
+res_df <- res_df[order(res_df$padj), ]
+
+stopifnot(nrow(res_df) == nrow(res))     # merge must not duplicate genes
+sum(res_df$padj < 0.05, na.rm = TRUE)
+head(res_df, 15)
+```
+
+```{r write-outputs}
+write.csv(res_df, file.path(out_dir, "deseq2_venetoclax_vs_DMSO.csv"),
+          row.names = FALSE)
+write.csv(res_df[which(res_df$padj < 0.05), ],
+          file.path(out_dir, "deseq2_venetoclax_vs_DMSO_sig.csv"), row.names = FALSE)
+write.csv(counts(dds, normalized = TRUE),
+          file.path(out_dir, "normalized_counts.csv"))
+saveRDS(dds, file.path(out_dir, "dds.rds"))   # reused by the enrichment step
+```
+
+```{r key-genes}
+key <- c("BCL2", "MCL1", "BCL2L1", "BCL2L11", "BAX", "BAK1", "BBC3", "PMAIP1")
+res_df[res_df$gene_name %in% key,
+       c("gene_name", "baseMean", "log2FoldChange", "pvalue", "padj")]
+```
+
+## Diagnostic and result plots
+
+```{r plot-cutoffs}
+padj_cut <- 0.05
+lfc_cut  <- 0.3      # display cut-off only; use 1 to copy the yeast figure exactly
+n_tested <- sum(!is.na(res_df$padj))
+sub_txt  <- paste0("apeglm-shrunken log2 fold change; cut-offs: padj < ", padj_cut,
+                   ", |log2FC| > ", lfc_cut, "\n",
+                   format(n_tested, big.mark = ","),
+                   " of ", format(nrow(res_df), big.mark = ","),
+                   " genes tested after independent filtering")
+```
+
+```{r pvalue-hist, fig.width=3.9, fig.height=2.7}
+pv <- as.data.frame(res)
+pv <- pv[!is.na(pv$pvalue) & pv$baseMean > 1, ]
+
+p_pv <- ggplot(pv, aes(pvalue)) +
+  geom_histogram(binwidth = 0.05, boundary = 0, fill = "#0072B2",
+                 colour = "white", linewidth = 0.2) +
+  labs(title = "Distribution of raw p-values",
+       subtitle = paste0(nrow(pv), " genes with mean normalised count > 1; ",
+                         "a peak near 0 on a flat background is expected"),
+       x = "Raw p-value", y = "Number of genes") +
+  theme_pub()
+p_pv
+save_fig(p_pv, "pvalue_histogram", 100, 70)
+```
+
+```{r dispersion, fig.width=4.7, fig.height=3.2}
+md <- as.data.frame(mcols(dds))
+md <- md[!is.na(md$dispGeneEst) & !is.na(md$dispFit) & md$baseMean > 0, ]
+disp_pts <- rbind(
+  data.frame(baseMean = md$baseMean, disp = pmax(md$dispGeneEst, 1e-8),
+             type = "Gene-wise estimate"),
+  data.frame(baseMean = md$baseMean, disp = md$dispersion,
+             type = "Final (shrunken)"))
+trend <- data.frame(baseMean = md$baseMean, disp = md$dispFit, type = "Fitted trend")
+trend <- trend[order(trend$baseMean), ]
+
+p_disp <- ggplot(disp_pts, aes(baseMean, disp, colour = type)) +
+  geom_point(size = 0.5, alpha = 0.5, stroke = 0) +
+  geom_line(data = trend, linewidth = 0.8) +
+  scale_x_log10(labels = lab_pow10) +
+  scale_y_log10(labels = lab_pow10) +
+  scale_colour_manual(values = c(`Gene-wise estimate` = "grey50",
+                                 `Final (shrunken)`  = "#0072B2",
+                                 `Fitted trend`      = "#D55E00"),
+                      breaks = c("Final (shrunken)", "Fitted trend", "Gene-wise estimate"),
+                      name = NULL) +
+  guides(colour = guide_legend(override.aes = list(size = 1.6, alpha = 1))) +
+  labs(title = "Dispersion estimates",
+       subtitle = paste0(nrow(md), " genes; design ", format(design(dds))),
+       x = "Mean of normalised counts", y = "Dispersion") +
+  theme_pub()
+p_disp
+save_fig(p_disp, "dispersion", 120, 82)
+```
+
+```{r ma-plot, fig.width=4.7, fig.height=3.2}
+ma <- res_df[!is.na(res_df$padj), ]
+ma$sig <- ma$padj < padj_cut & abs(ma$log2FoldChange) > lfc_cut
+ma <- ma[order(ma$sig), ]                    # significant points on top
+ylim <- ceiling(max(abs(ma$log2FoldChange)) * 10) / 10
+
+p_ma <- ggplot(ma, aes(baseMean, log2FoldChange, colour = sig)) +
+  geom_hline(yintercept = c(-lfc_cut, lfc_cut), linetype = "dashed",
+             linewidth = 0.3, colour = "grey35") +
+  geom_point(size = 0.7, alpha = 0.6, stroke = 0) +
+  scale_x_log10(breaks = c(1e1, 1e2, 1e3, 1e4, 1e5), labels = lab_pow10) +
+  scale_y_continuous(limits = c(-ylim, ylim)) +
+  scale_colour_manual(values = c(`FALSE` = "grey65", `TRUE` = col_up),
+                      labels = c("Not significant", "Significant"), name = NULL) +
+  guides(colour = guide_legend(override.aes = list(size = 1.6, alpha = 1))) +
+  labs(title = "MA plot, venetoclax vs DMSO", subtitle = sub_txt,
+       x = "Mean of normalised counts",
+       y = expression("Shrunken"~log[2]~"fold change (venetoclax / DMSO)")) +
+  theme_pub()
+p_ma
+save_fig(p_ma, "ma_plot", 120, 82)
+```
+
+```{r volcano, fig.width=3.9, fig.height=3.5}
+vol <- res_df[!is.na(res_df$padj), ]
+big_fc <- abs(vol$log2FoldChange) > lfc_cut
+sig_p  <- vol$padj < padj_cut
+vol$status <- factor(ifelse(sig_p & big_fc, "both",
+                     ifelse(sig_p, "p", ifelse(big_fc, "fc", "ns"))),
+                     levels = c("ns", "fc", "p", "both"))
+vol <- vol[order(vol$status), ]              # coloured points on top
+
+both <- vol[vol$status == "both", ]
+lab  <- head(both[order(both$padj), ], 10)
+xlim <- ceiling(max(abs(vol$log2FoldChange)) * 10) / 10
+
+p_vol <- ggplot(vol, aes(log2FoldChange, -log10(padj), colour = status)) +
+  geom_vline(xintercept = c(-lfc_cut, lfc_cut), linetype = "dashed",
+             linewidth = 0.3, colour = "grey20") +
+  geom_hline(yintercept = -log10(padj_cut), linetype = "dashed",
+             linewidth = 0.3, colour = "grey20") +
+  geom_point(size = 0.8, alpha = 0.6, stroke = 0) +
+  geom_text_repel(data = lab, aes(label = gene_name),
+                  size = 6 * pt_to_mm, family = base_family, fontface = "italic",
+                  colour = "black", min.segment.length = 0, segment.size = 0.2,
+                  box.padding = 0.3, max.overlaps = Inf, seed = 1) +
+  scale_x_continuous(limits = c(-xlim, xlim)) +
+  scale_colour_manual(
+    values = c(ns = "grey30", fc = "forestgreen", p = "royalblue", both = "red2"),
+    labels = expression(NS, Log[2]~FC, "Adj. p-value", "Adj. p-value and"~log[2]~FC),
+    name = NULL) +
+  guides(colour = guide_legend(nrow = 2, override.aes = list(size = 1.8, alpha = 1))) +
+  labs(title = "Venetoclax vs DMSO", subtitle = sub_txt,
+       x = expression(Log[2]~"fold change"),
+       y = expression(-Log[10]~"adjusted"~italic(p))) +
+  theme_pub()
+p_vol
+save_fig(p_vol, "volcano", 100, 90)
+```
+
+# 7. Gene set enrichment (fgsea)
+
+Over-representation of 41 genes has little power, so all tested genes are ranked
+by the Wald statistic of the unshrunken result (`res$stat`; the apeglm table has
+no `stat` column) and gene sets are tested with fgsea. Negative NES means a set
+is lower with venetoclax.
+
+```{r enrichment-setup}
+suppressPackageStartupMessages({ library(fgsea); library(msigdbr) })
+
+enr_dir <- "results/enrichment"
+enr_fig <- file.path(enr_dir, "figures")
+dir.create(enr_fig, recursive = TRUE, showWarnings = FALSE)
+
+# one ranking value per gene symbol (largest |stat| if a symbol has several IDs)
+rk <- data.frame(gene_id = rownames(res), stat = res$stat)
+rk <- merge(rk, gene_info, by = "gene_id")
+stopifnot(!anyDuplicated(rk$gene_id))
+rk <- rk[!is.na(rk$stat) & !is.na(rk$gene_name) & rk$gene_name != "", ]
+rk <- rk[order(-abs(rk$stat)), ]
+rk <- rk[!duplicated(rk$gene_name), ]
+ranks <- setNames(rk$stat, rk$gene_name)
+
+write.csv(data.frame(gene_name = names(ranks), stat = ranks),
+          file.path(enr_dir, "ranked_genes_wald_stat.csv"), row.names = FALSE)
+length(ranks)
+summary(ranks)
+head(sort(ranks), 5); head(sort(ranks, decreasing = TRUE), 5)
+packageVersion("msigdbr")
+```
+
+```{r enrichment-helpers}
+# works with both msigdbr APIs (collection/subcollection and category/subcategory)
+get_sets <- function(collection, subcollection = NULL) {
+  df <- tryCatch(
+    msigdbr(species = "Homo sapiens", collection = collection,
+            subcollection = subcollection),
+    error = function(e)
+      msigdbr(species = "Homo sapiens", category = collection,
+              subcategory = subcollection))
+  split(df$gene_symbol, df$gs_name)
+}
+
+run_fgsea <- function(sets, ranks, min_size = 15, max_size = 500) {
+  set.seed(1)
+  out <- fgsea(pathways = sets, stats = ranks, minSize = min_size, maxSize = max_size)
+  as.data.frame(out[order(out$padj), ])
+}
+
+save_fgsea <- function(x, name) {
+  x$leadingEdge <- vapply(x$leadingEdge, paste, character(1), collapse = ";")
+  write.csv(x, file.path(enr_dir, paste0(name, ".csv")), row.names = FALSE)
+}
+
+# figure saving for this section (independent of save_fig in the DESeq2 section)
+save_enr <- function(plot, name, width_mm, height_mm) {
+  w <- width_mm / 25.4; h <- height_mm / 25.4
+  ggsave(file.path(enr_fig, paste0(name, ".pdf")), plot,
+         width = w, height = h, device = cairo_pdf)
+  ggsave(file.path(enr_fig, paste0(name, ".png")), plot,
+         width = w, height = h, dpi = 300)
+}
+
+# readable labels: "GOBP_CELLULAR_RESPONSE_TO_LIPID" -> "Cellular response to lipid"
+nice <- function(x) {
+  x <- tolower(gsub("_", " ", x))
+  x <- paste0(toupper(substring(x, 1, 1)), substring(x, 2))
+  fixes <- c("^p53" = "p53", "^uv " = "UV ", "pi3k akt mtor" = "PI3K-AKT-mTOR",
+             "mtorc1" = "mTORC1", "g2m" = "G2M", "^myc " = "MYC ",
+             "il6 jak stat3" = "IL6-JAK-STAT3", "^e2f" = "E2F",
+             "epithelial mesenchymal" = "Epithelial-mesenchymal")
+  for (i in seq_along(fixes))
+    x <- sub(names(fixes)[i], fixes[i], x, ignore.case = TRUE)
+  x
+}
+```
+
+```{r fgsea-hallmark}
+sets_h <- get_sets("H")
+fg_h   <- run_fgsea(sets_h, ranks)
+save_fgsea(fg_h, "fgsea_hallmark")
+head(fg_h[, c("pathway", "size", "NES", "pval", "padj")], 15)
+table(sign(fg_h$NES[fg_h$padj < 0.05]))
+```
+
+```{r fgsea-go-bp}
+sets_go <- get_sets("C5", "GO:BP")
+fg_go   <- run_fgsea(sets_go, ranks)
+save_fgsea(fg_go, "fgsea_go_bp")
+sum(fg_go$padj < 0.05); table(sign(fg_go$NES[fg_go$padj < 0.05]))
+```
+
+## Checks before interpreting
+
+```{r enrichment-overlap}
+# do the significant Hallmark sets share their leading-edge genes?
+top_h <- fg_h[fg_h$padj < 0.05, ]
+le    <- setNames(top_h$leadingEdge, nice(sub("HALLMARK_", "", top_h$pathway)))
+jac   <- sapply(le, function(a) sapply(le, function(b)
+                 length(intersect(a, b)) / length(union(a, b))))
+round(jac, 2)
+sort(table(unlist(le)), decreasing = TRUE)[1:20]
+```
+
+```{r enrichment-robustness}
+# Does the one-sided result survive (i) removing the small global shift of the
+# statistic and (ii) using only genes that passed independent filtering?
+ranks_c <- ranks - median(ranks)
+pass    <- res_df$gene_name[!is.na(res_df$padj)]
+ranks_f <- ranks[names(ranks) %in% pass]
+
+fg_h_c <- run_fgsea(sets_h, ranks_c)
+fg_h_f <- run_fgsea(sets_h, ranks_f)
+
+pick <- function(x, suffix) setNames(x[, c("pathway", "NES", "padj")],
+                                     c("pathway", paste0(c("NES_", "padj_"), suffix)))
+cmp <- Reduce(function(a, b) merge(a, b, by = "pathway"),
+              list(pick(fg_h, "all"), pick(fg_h_c, "centred"), pick(fg_h_f, "filtered")))
+cmp <- cmp[order(cmp$padj_all), ]
+head(cmp, 15)
+
+# significant sets: all genes vs median-centred vs filtered genes only
+c(all      = sum(fg_h$padj   < 0.05),
+  centred  = sum(fg_h_c$padj < 0.05),
+  filtered = sum(fg_h_f$padj < 0.05))
+
+round(colMeans(normalizationFactors(dds)), 3)   # per-sample normalisation, for the record
+```
+
+```{r atf4-exploratory}
+# Exploratory: the strongest down-regulated genes (TRIB3, PSAT1, ASS1, SESN2) are
+# ATF4 targets. This set was chosen after seeing the data, so the result is
+# hypothesis-generating. ATF4_Q2 is a promoter-motif set, not a ChIP target list.
+sets_c3   <- get_sets("C3")
+sets_atf4 <- sets_c3[grep("^ATF4_", names(sets_c3))]
+names(sets_atf4)
+
+fg_atf4 <- run_fgsea(sets_atf4, ranks, min_size = 10)
+fg_atf4[, c("pathway", "size", "NES", "pval", "padj")]
+
+sig_genes <- res_df$gene_name[which(res_df$padj < 0.05)]
+lapply(sets_atf4, function(s) intersect(s, sig_genes))
+
+# stress-response sets from the GO result
+stress <- "INTEGRATED_STRESS|ENDOPLASMIC_RETICULUM_STRESS|PERK|AMINO_ACID_STARVATION"
+head(fg_go[grepl(stress, fg_go$pathway), c("pathway", "size", "NES", "pval", "padj")], 10)
+```
+
+```{r go-collapse}
+# 306 significant GO terms are highly redundant; keep the independent ones
+set.seed(1)
+fg_go_sig <- fg_go[fg_go$padj < 0.05, ]
+collapsed <- collapsePathways(data.table::as.data.table(fg_go_sig),
+                              sets_go, ranks, pval.threshold = 0.05)
+length(collapsed$mainPathways)
+
+fg_go_main <- fg_go[fg_go$pathway %in% collapsed$mainPathways, ]
+save_fgsea(fg_go_main, "fgsea_go_bp_collapsed")
+head(fg_go_main[, c("pathway", "size", "NES", "padj")], 20)
+```
+
+## Enrichment figures
+
+```{r fig-hallmark, fig.width=4.3, fig.height=3.1}
+h <- fg_h[fg_h$padj < 0.05, ]
+lab_h <- nice(sub("HALLMARK_", "", h$pathway))
+h$label <- factor(lab_h, levels = rev(lab_h))      # most significant on top
+h$mlogp <- -log10(h$padj)
+
+p_h <- ggplot(h, aes(NES, label, fill = mlogp)) +
+  geom_col(width = 0.7, colour = "black", linewidth = 0.2) +
+  geom_vline(xintercept = 0, linewidth = 0.3) +
+  scale_fill_gradient(low = "#9ECAE1", high = "#08519C",
+                      name = expression(-log[10]~"adj. p"),
+                      guide = guide_colourbar(barwidth = 0.5, barheight = 4)) +
+  labs(title = "Hallmark gene sets",
+       subtitle = paste0("fgsea on the Wald statistic; ", nrow(fg_h),
+                         " sets tested; padj < 0.05\nnegative NES = lower with venetoclax"),
+       x = "Normalised enrichment score (NES)", y = NULL) +
+  theme_pub() + theme(legend.position = "right")
+p_h
+save_enr(p_h, "fgsea_hallmark", 110, 80)
+```
+
+```{r fig-go, fig.width=5.5, fig.height=3.8}
+g <- head(fg_go_main, 15)
+lab_g <- nice(sub("GOBP_", "", g$pathway))
+g$label <- factor(lab_g, levels = rev(lab_g))
+g$mlogp <- -log10(g$padj)
+
+p_g <- ggplot(g, aes(NES, label, fill = mlogp, size = size)) +
+  geom_point(shape = 21, colour = "black", stroke = 0.3) +
+  scale_fill_gradient(low = "#9ECAE1", high = "#08519C",
+                      name = expression(-log[10]~"adj. p"),
+                      guide = guide_colourbar(order = 1, barwidth = 0.5, barheight = 4)) +
+  scale_size_continuous(range = c(1.5, 5), name = "Genes in set") +
+  scale_y_discrete(labels = scales::label_wrap(45)) +
+  labs(title = "GO biological process (redundant terms collapsed)",
+       subtitle = paste0("fgsea on the Wald statistic; top ", nrow(g), " of ",
+                         length(collapsed$mainPathways), " terms after collapsing (",
+                         nrow(fg_go_sig), " with padj < 0.05)"),
+       x = "Normalised enrichment score (NES)", y = NULL) +
+  theme_pub() + theme(legend.position = "right")
+p_g
+save_enr(p_g, "fgsea_go_bp", 150, 105)
+```
+
+```{r fig-atf4, fig.width=3.5, fig.height=2.6}
+a  <- fg_atf4[fg_atf4$pathway == "ATF4_Q2", ]
+ed <- plotEnrichmentData(sets_atf4[["ATF4_Q2"]], ranks)
+
+p_a <- ggplot(ed$curve, aes(rank, ES)) +
+  geom_hline(yintercept = 0, linewidth = 0.3, colour = "grey40") +
+  geom_hline(yintercept = c(ed$posES, ed$negES), linetype = "dashed",
+             linewidth = 0.3, colour = "grey60") +
+  geom_line(colour = "#0072B2", linewidth = 0.5) +
+  geom_rug(data = ed$ticks, aes(x = rank), inherit.aes = FALSE,
+           sides = "b", linewidth = 0.15, alpha = 0.7) +
+  scale_x_continuous(labels = scales::comma) +
+  scale_y_continuous(expand = expansion(mult = c(0.08, 0.05))) +
+  labs(title = "ATF4 motif gene set (ATF4_Q2)",
+       subtitle = paste0("exploratory; NES = ", round(a$NES, 2), ", p = ",
+                         signif(a$pval, 2), "; ",
+                         length(intersect(sets_atf4[["ATF4_Q2"]], sig_genes)),
+                         " of ", length(sig_genes), " DE genes in the set"),
+       x = "Gene rank (left: higher with venetoclax, right: lower)",
+       y = "Enrichment score") +
+  theme_pub()
+p_a
+save_enr(p_a, "fgsea_atf4", 89, 66)
+```
+
+## Session information
+
+```{r session-info}
+writeLines(capture.output(sessionInfo()), file.path(out_dir, "sessionInfo.txt"))
+```

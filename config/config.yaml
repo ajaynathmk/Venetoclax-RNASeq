@@ -6,3 +6,4 @@ threads: 4
 test_mode: false           # true = first test_pairs read pairs only, outputs in results_test/workflow/
 test_pairs: 200000
 gencode_release: 46
+geo_counts_url: https://ftp.ncbi.nlm.nih.gov/geo/series/GSE161nnn/GSE161939/suppl/GSE161939_24Sample_NovaSeq_readcount_matrix.tsv.gz
