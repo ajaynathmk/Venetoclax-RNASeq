@@ -60,6 +60,15 @@ The pipeline is a Snakemake workflow \citep{Molder2021} (version 9.27.1) with on
 \subsection{Compute environment}
 All software is installed in one micromamba environment (\texttt{venetoclax-rnaseq}, \cref{app:software}). The analysis ran on a single consumer PC under WSL2 (Ubuntu 24.04) with 6 cores and 14\,GB of RAM for WSL.
 
-\subsection{Differential expression and enrichment (planned)}
+\subsection{Differential expression}
 \label{sec:de-methods}
-\todo{Methods for Phases 6--7 are not final. Planned: tximport at gene level (\texttt{ignoreTxVersion = FALSE}) \citep{Soneson2015}; DESeq2 \citep{Love2014} with design \texttt{\textasciitilde{} cell\_line + treatment}; PCA and sample-distance checks; apeglm shrinkage \citep{Zhu2019}; fgsea \citep{Korotkevich2021} and clusterProfiler \citep{Wu2021} enrichment; validation against the authors' GEO count matrix. Fill in thresholds, gene sets and software versions after the analysis has been run.}
+The analysis is in an R Markdown notebook (\texttt{Notebooks/venetoclax\_deseq2.Rmd}) run with R 4.3.3 (\cref{app:software}). Salmon estimates were summed to genes with tximport \citep{Soneson2015} using the transcript-to-gene table (\texttt{ignoreTxVersion = FALSE}). The sample table has one row per sample (12 rows), because Salmon already combined the two lanes. A DESeq2 object \citep{Love2014} was created with \texttt{DESeqDataSetFromTximport} and the design \texttt{\textasciitilde{} cell\_line + treatment}, with DMSO as reference level, so that a positive log$_2$ fold change means higher expression with venetoclax. Each cell line has its own baseline and the treatment effect is estimated across the three lines. Genes with fewer than 10 counts in at least two samples were removed, which left \deGenes{} genes. We used the Wald test with an adjusted $p$-value threshold of 0.05 (Benjamini--Hochberg with DESeq2's independent filtering \citep{Benjamini1995}). Log$_2$ fold changes were shrunken with apeglm \citep{Zhu2019} for ranking and plotting; the reported $p$-values are those of the unshrunken fit. A cut-off of $|\log_2\text{FC}|>0.3$ is used only for colouring plots, not to define significance.
+
+For sample-level quality control, counts were transformed with the variance-stabilising transformation (\texttt{blind = TRUE}). We computed a principal component analysis on the 500 most variable genes, once on all samples and once after subtracting each gene's mean within its cell line, and Euclidean sample distances. These are for visualisation only.
+
+\subsection{Gene-set enrichment}
+\label{sec:enr-methods}
+All genes were ranked by the Wald statistic of the unshrunken result (one value per gene symbol, the one with the largest absolute value), and gene sets were tested with fgsea \citep{Korotkevich2021} (minimum set size 15, maximum 500, seed 1). Gene sets were taken from MSigDB with msigdbr: the Hallmark collection \citep{Liberzon2015} and GO biological process. Redundant GO terms were reduced with \texttt{collapsePathways}. A negative normalised enrichment score (NES) means that the set is lower with venetoclax. We also tested the motif gene set ATF4\_Q2 (MSigDB C3). This set was chosen after seeing the data and the result is exploratory. clusterProfiler \citep{Wu2021}, mentioned in the project plan, was not used.
+
+\subsection{Validation against the authors' counts}
+\todo{Phase 8, comparison with the authors' GEO count matrix: not done yet. Describe the method once it has been run.}

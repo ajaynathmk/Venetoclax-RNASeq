@@ -11,7 +11,7 @@
 \label{app:software}
 \begin{table}[htbp]
 \centering
-\caption{Pinned versions from \texttt{envs/environment.yml} and the Snakemake log.}
+\caption{Software versions (\texttt{envs/environment.yml}, Snakemake log and \texttt{results/DESeq2/sessionInfo.txt}).}
 \small
 \begin{tabular}{@{}ll@{}}
 \toprule
@@ -22,9 +22,32 @@ fastp & 0.23.4 \\
 FastQC & 0.12.1 \\
 MultiQC & 1.25 \\
 Snakemake & 9.27.1 \\
-Python / R & 3.11 / 4.3 \\
+Python & 3.11 \\
+R & 4.3.3 \\
+tximport & 1.30.0 \\
+DESeq2 & 1.42.0 \\
+apeglm & 1.24.0 \\
+fgsea & 1.28.0 \\
+msigdbr & 25.1.1 \\
 Reference & GENCODE release 46, GRCh38.p14 \\
 \bottomrule
 \end{tabular}
 \end{table}
-\todo{Add the DESeq2, tximport, apeglm, fgsea and clusterProfiler versions from the environment after Phase 6.}
+
+\section{Differential expression diagnostics}
+\label{app:diag}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\linewidth]{figures/pvalue_histogram.pdf}
+\caption{Distribution of raw $p$-values (genes with mean normalised count $>1$).}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/dispersion.pdf}
+\caption{DESeq2 dispersion estimates.}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/ma_plot.pdf}
+\caption{MA plot of venetoclax versus DMSO.}
+\end{figure}

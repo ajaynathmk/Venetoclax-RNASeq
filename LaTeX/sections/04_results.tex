@@ -52,6 +52,95 @@ All 12 samples have library type \allLibs, a compatible-fragment ratio of \minCF
 \label{fig:depth}
 \end{figure}
 
-\subsection{Differential expression, enrichment and validation}
-\pending{Phase 6 (tximport, DESeq2 with \texttt{\textasciitilde{} cell\_line + treatment}, PCA and sample distances, apeglm shrinkage), Phase 7 (fgsea and clusterProfiler enrichment) and Phase 8 (comparison with the authors' GEO count matrix) have not been run. No results are reported.}
-\todo{Add results of Phases 6--8 here.}
+\subsection{Sample-level structure}
+After filtering, \deGenes{} genes were kept for the DESeq2 analysis. In the PCA of all samples, the first component explains 70.8\% of the variance and the second 28.3\%, and together they separate the three cell lines; the two treatments of a line lie on top of each other (\cref{fig:pca}a). After the mean within each cell line was subtracted, the first two components explain 18.5\% and 16.8\% of the variance, and we could not see a clear separation by treatment by eye (\cref{fig:pca}b); we did not quantify this. In the sample-distance heatmap (\cref{fig:dist}) the samples cluster by cell line. Within MUTZ5 and TVA1 the treatments are intermixed, whereas in MHHCALL4 the two venetoclax samples cluster together and apart from the two DMSO samples. The small number of differentially expressed genes reported below is consistent with this picture. The $p$-value histogram and the dispersion plot are in \cref{app:diag}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/pca_panels.pdf}
+\caption{Principal component analysis of variance-stabilised counts. (a) All samples. (b) Gene means within each cell line removed. Circles: DMSO; triangles: venetoclax.}
+\label{fig:pca}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/sample_distance.pdf}
+\caption{Euclidean distances between samples (variance-stabilised counts).}
+\label{fig:dist}
+\end{figure}
+
+\subsection{Differential expression}
+Of the \deGenes{} genes, \deTested{} were tested after independent filtering. \deSig{} genes had an adjusted $p<0.05$: \deUp{} were higher and \deDown{} lower with venetoclax; 38 are protein-coding, two are lncRNAs and one is a misc\_RNA. Effect sizes are small: only \deSigLfc{} of the \deSig{} genes have an absolute shrunken log$_2$ fold change above 0.3, and the largest are 0.63 (\textit{7SK}, up) and $-0.54$ (\textit{CD38}, down). \Cref{tab:detop} lists the 15 genes with the lowest adjusted $p$-values and \cref{fig:volcano} shows all tested genes.
+
+\begin{table}[htbp]
+\centering
+\caption{The 15 genes with the lowest adjusted $p$-value (venetoclax vs DMSO). Mean count is the mean of normalised counts; log$_2$FC is shrunken with apeglm.}
+\label{tab:detop}
+\small
+\input{tables/de_top_table}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/volcano.pdf}
+\caption{Volcano plot of venetoclax versus DMSO (shrunken log$_2$ fold change; cut-offs adjusted $p<0.05$ and $|\log_2\text{FC}|>0.3$). Red: both criteria met; blue: adjusted $p$ only; green: fold change only.}
+\label{fig:volcano}
+\end{figure}
+
+\subsection{BCL-2 family genes}
+None of the BCL-2 family genes that we examined was significantly changed (\cref{tab:key}). All shrunken log$_2$ fold changes are within $\pm0.03$. \textit{BBC3} has a raw $p$-value of 0.016, but its adjusted $p$-value is 0.41.
+
+\begin{table}[htbp]
+\centering
+\caption{BCL-2 family genes (venetoclax vs DMSO).}
+\label{tab:key}
+\small
+\input{tables/de_key_table}
+\end{table}
+
+\subsection{Gene-set enrichment}
+\Cref{tab:hallmark} and \cref{fig:hallmark} show the \hmSig{} of \hmTested{} Hallmark sets with an adjusted $p<0.05$. All have a negative NES, that is, lower expression with venetoclax. The strongest are the p53 pathway (NES $-2.06$), hypoxia ($-2.03$), UV response up, and PI3K-AKT-mTOR signalling. The apoptosis set is also lower (NES $-1.56$, adjusted $p=0.013$). Of \goTested{} GO biological process sets, \goSig{} were significant and \goDown{} of them had a negative NES; \texttt{collapsePathways} reduced them to \goCollapsed{} independent terms (\cref{tab:go}, \cref{fig:go}). These include the intrinsic apoptotic signalling pathway, cytoplasmic translation and mitotic nuclear division.
+
+The exploratory ATF4 motif set (ATF4\_Q2) was not significant (NES $-1.22$, $p=0.093$; \cref{fig:atf4}), although several of the most strongly down-regulated genes (\textit{TRIB3}, \textit{PSAT1}, \textit{ASS1}, \textit{SESN2}) are known ATF4 targets.
+
+\begin{table}[htbp]
+\centering
+\caption{Significant Hallmark gene sets (fgsea, adjusted $p<0.05$). Negative NES: lower with venetoclax.}
+\label{tab:hallmark}
+\small
+\input{tables/hallmark_table}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/fgsea_hallmark.pdf}
+\caption{Significant Hallmark gene sets (fgsea on the Wald statistic).}
+\label{fig:hallmark}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{The 12 most significant of the \goCollapsed{} non-redundant GO biological process terms (fgsea, adjusted $p<0.05$).}
+\label{tab:go}
+\small
+\input{tables/go_table}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/fgsea_go_bp.pdf}
+\caption{The 15 most significant non-redundant GO biological process terms.}
+\label{fig:go}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.55\linewidth]{figures/fgsea_atf4.pdf}
+\caption{Enrichment plot of the ATF4 motif set (exploratory).}
+\label{fig:atf4}
+\end{figure}
+
+\todo{The notebook also checks whether the Hallmark result survives median-centring of the ranking statistic and the use of only genes that passed independent filtering, and how much the leading edges of the significant sets overlap. The outputs of these checks were not saved. Run them, record the numbers and add them here.}
+
+\subsection{Validation, per-line and interaction models}
+\pending{The comparison with the authors' GEO count matrix (Phase 8), per-line models (\texttt{\textasciitilde{} treatment}) and an interaction model have not been run. No results are reported for them.}

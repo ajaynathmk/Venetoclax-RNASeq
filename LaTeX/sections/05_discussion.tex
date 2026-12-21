@@ -1,5 +1,5 @@
 \section{Discussion and limitations}
-The 12 samples are of uniform technical quality: read quality, filtering yield, GC content, library type, mapping rate and depth fall in narrow ranges, the two lanes of each sample agree and no sample was excluded. The counts are therefore suitable for the planned differential expression analysis.
+The 12 samples are of uniform technical quality: read quality, filtering yield, GC content, library type, mapping rate and depth fall in narrow ranges, the two lanes of each sample agree and no sample was excluded. The counts were therefore used for differential expression analysis.
 
 \paragraph{No genome decoys.} The Salmon index contains transcripts only, because the decoy-aware build did not fit in memory. Without decoys, fragments from unannotated genomic sequence can be assigned to similar annotated transcripts \citep{Srivastava2020}. The mapping rate of about 90\% does not measure this. We did not test its effect. A partial decoy set or a larger machine could be used in future work.
 
@@ -11,4 +11,9 @@ The 12 samples are of uniform technical quality: read quality, filtering yield, 
 
 \paragraph{Adapter content.} The variation in adapter content between samples is probably a fragment-size effect of the libraries. We did not correct for it.
 
-\todo{Add limitations of the differential expression analysis (e.g.\ the 72\,h exposure, possible dose differences between cell lines, apoptosis-related secondary effects) once the design and treatment doses are checked against the source study.}
+\paragraph{Size of the venetoclax effect.} Only \deSig{} genes were significant and their fold changes are small. The PCA does not show a clear treatment effect. With two replicates per condition and line, power to detect small changes is limited, and a larger effect on the sample-level structure would have been visible in the PCA. The conclusion that the RNA-level response to venetoclax is weak applies to this dataset and design only.
+
+\paragraph{BCL-2 family.} We found no significant change of \textit{BCL2}, \textit{MCL1}, \textit{BCL2L1} and the other BCL-2 family genes examined. Venetoclax inhibits the BCL-2 protein, so a change of its transcript level is not necessarily expected; we have not examined protein levels.
+
+\paragraph{Interpretation of the enrichment.} All \hmSig{} significant Hallmark sets and \goDown{} of \goSig{} significant GO sets have a negative NES, although only \deSig{} genes are individually significant. This pattern can arise when the ranking statistic is shifted slightly overall or when many genes change a little in the same direction, and one-sided results like this need care. The apoptosis, p53 and stress-related sets are lower with venetoclax. After 72\,h of treatment, part of the expression change can reflect dying cells and stress responses and not the direct effect of BCL-2 inhibition, and we cannot separate these here. The ATF4 observation is exploratory because the gene set was chosen after seeing the data.
+\todo{Update this paragraph with the results of the robustness checks (median-centred ranking, filtered genes only). Add the dose differences between the cell lines in the source study once they are checked, because dose may be confounded with cell line.}
