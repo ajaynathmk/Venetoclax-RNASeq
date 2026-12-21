@@ -29,7 +29,7 @@ this_dir <- local({
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else "workflow/scripts"
 })
-source(file.path(this_dir, "plot_style.R"))k
+source(file.path(this_dir, "plot_style.R"))
 set.seed(1)
 
 BiocParallel::register(BiocParallel::SerialParam(RNGseed = 1))
