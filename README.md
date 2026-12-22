@@ -30,8 +30,7 @@ The write-up (LaTeX sources) is in [`LaTeX/`](LaTeX/). Build it with `make -C La
 8. [Reproducibility checks](#reproducibility-checks)
 9. [Repository layout](#repository-layout)
 10. [Troubleshooting](#troubleshooting)
-11. [Planned work](#planned-work)
-12. [Tools and references](#tools-and-references)
+11. [Tools and references](#tools-and-references)
 
 ---
 
@@ -307,16 +306,6 @@ Raw FASTQ files, the reference, Salmon output and `results/` are excluded from v
 - **Authors' matrix does not read cleanly.** Its header has one field fewer than the data rows. The validation script handles this; do not edit the file.
 - **GEO pages are unreachable from some environments** (CAPTCHA, robots rules). Download the matrix with `wget` using `geo_counts_url`.
 - **Knitting the notebook triggers re-runs.** It overwrites files in `results/`. Treat the scripts as the source of truth.
-
----
-
-## Planned work
-
-- Add the missing R packages to `environment.yml`, remove its `prefix:` line, and rebuild a lean lock file from it.
-- Add a short test dataset so CI can run a real, tiny end-to-end analysis.
-- Compare a decoy-aware index against the current transcriptome-only one.
-- Per-line and interaction models, and a check of the venetoclax dose per cell line.
-- Tag a first release (`v1.0.0`) for a citable snapshot.
 
 ---
 
