@@ -24,7 +24,7 @@ TVA1 & \textit{ABL1}-rearranged; line derived from a patient-derived xenograft &
 \end{table}
 
 \subsection{Replicates and lanes}
-The two runs of a sample are the same library sequenced on two lanes and are technical replicates; counting them as 24 observations would overstate the evidence. Both lanes of a sample are therefore quantified together, and the statistical model will receive 12 columns. We refer to \texttt{\_1} and \texttt{\_2} as replicates as labelled by the authors. The deposited metadata do not show whether they were grown as independent cultures.
+The two runs of a sample are the same library sequenced on two lanes and are technical replicates; counting them as 24 observations would overstate the evidence. Both lanes of a sample are therefore quantified together, and the statistical model receives 12 columns. We refer to \texttt{\_1} and \texttt{\_2} as replicates as labelled by the authors. The deposited metadata do not show whether they were grown as independent cultures.
 
 \subsection{Raw data retrieval}
 FASTQ files were downloaded from ENA with \texttt{wget}. Downloads go to a temporary file that is renamed after a \texttt{gzip} integrity test, failed downloads are retried, and a Snakemake resource limits the number of parallel downloads.

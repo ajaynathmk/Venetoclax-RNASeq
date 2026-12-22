@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Tables, number macros and figure copies for the DESeq2 / fgsea results.
-Reads results/DESeq2 and results/enrichment (produced by Notebooks/venetoclax_deseq2.Rmd);
+Reads results/DESeq2, results/enrichment, results/validation (workflow/scripts/07-09),
+the FastQC zips (adapter content);
 writes into LaTeX/tables and LaTeX/figures. Usage: python3 LaTeX/scripts/make_de_tables.py"""
-import csv, re, shutil
+import csv, re, shutil, statistics as st, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,6 +71,61 @@ M = dict(deGenes=th(len(res)), deTested=th(len(tested)), deSig=len(sig), deUp=up
          goCollapsed=len(col))
 (T / "de_numbers.tex").write_text("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in M.items()))
 
+# --- Hallmark robustness, leading-edge overlap, ranking shift ---
+rb = list(csv.DictReader(open(E / "hallmark_robustness.csv")))
+nsig = {k: sum(float(r["padj_" + k]) < 0.05 for r in rb) for k in ("all", "centred", "filtered")}
+rows = []
+for r in [r for r in rb if float(r["padj_all"]) < 0.05]:
+    cells = " & ".join(f"{sg(float(r['NES_'+k]), '+.2f')} & {sci(float(r['padj_'+k]))}" for k in ("all", "centred", "filtered"))
+    rows.append(f"{nice(r['pathway'].replace('HALLMARK_', ''))} & {cells} \\\\")
+head = (" & \\multicolumn{2}{c}{All genes} & \\multicolumn{2}{c}{Median-centred} & \\multicolumn{2}{c}{Tested genes only} \\\\\n"
+        "Gene set & NES & Adj.\\ $p$ & NES & Adj.\\ $p$ & NES & Adj.\\ $p$")
+(T / "robust_table.tex").write_text(tab("@{}p{4.2cm}rrrrrr@{}", head, rows))
+
+jac = list(csv.reader(open(E / "hallmark_leading_edge_jaccard.csv")))
+pairs = sorted([(float(jac[i][j]), jac[i][0], jac[0][j]) for i in range(1, len(jac)) for j in range(1, len(jac[i])) if j > i], reverse=True)
+ranks = {r["gene_name"]: float(r["stat"]) for r in csv.DictReader(open(E / "ranked_genes_wald_stat.csv"))}
+tnames = {r["gene_name"] for r in tested}
+rt = [v for g, v in ranks.items() if g in tnames]
+stress = {r["pathway"]: r for r in csv.DictReader(open(E / "go_stress_sets.csv"))}
+er, isr = stress["GOBP_RESPONSE_TO_ENDOPLASMIC_RETICULUM_STRESS"], stress["GOBP_INTEGRATED_STRESS_RESPONSE_SIGNALING"]
+M.update(hmCentred=nsig["centred"], hmFiltered=nsig["filtered"], jacMax=f"{pairs[0][0]:.2f}", jacSecond=f"{pairs[1][0]:.2f}",
+         medAll=sg(st.median(ranks.values()), ".2f"), medTested=sg(st.median(rt), ".2f"),
+         negTested=f"{100*sum(v < 0 for v in rt)/len(rt):.1f}",
+         erNES=sg(float(er["NES"]), ".2f"), erP=sci(float(er["padj"])), isrNES=sg(float(isr["NES"]), ".2f"), isrP=sci(float(isr["padj"])))
+
+# --- validation against the authors' counts ---
+V = ROOT / "results/validation"
+txt = (V / "validation_summary.txt").read_text()
+def grab(pat): return re.search(pat, txt).groups()
+common, pct = grab(r"in common \(version-stripped IDs\): (\d+) \(([\d.]+)% of ours")
+rmean, = grab(r"Mean-count correlation.*Pearson r = ([\d.]+)")
+s1, s2, smed, p1, p2 = grab(r"Spearman ([\d.]+)-([\d.]+) \(median ([\d.]+)\); Pearson on log2\(count\+1\) ([\d.]+)-([\d.]+)")
+gtest, gsig = grab(r"on their counts: (\d+) genes tested after filtering; (\d+) with")
+ncmp, = grab(r"statistic available in both\): (\d+)")
+wr, wrho = grab(r"Wald statistic: Pearson r = ([\d.]+), Spearman rho = ([\d.]+)")
+lrho, = grab(r"log2 fold change: Spearman rho = ([\d.]+)")
+ourde, same, nom = grab(r"in the comparison: (\d+); same direction with their counts: (\d+)%; nominal p < 0.05 with their counts: (\d+)")
+both, _, theirs = grab(r"DE in both pipelines \(padj < 0.05\): (\d+) \(ours (\d+), theirs (\d+)\)")
+M.update(vCommon=th(int(common)), vCommonPct=pct, vR=rmean, vSpMin=s1, vSpMax=s2, vSpMed=smed, vPeMin=p1, vPeMax=p2,
+         vGTested=th(int(gtest)), vGSig=gsig, vCompared=th(int(ncmp)), vWaldR=wr, vWaldRho=wrho, vLfcRho=lrho,
+         vOurDE=ourde, vSame=same, vNominal=nom, vBoth=both, vTheirs=theirs)
+
+# --- adapter content, read directly from the FastQC zips ---
+def adapter_max(folder):
+    mx = 0.0
+    for z in (ROOT / "results" / folder).glob("*.zip"):
+        Z = zipfile.ZipFile(z)
+        t = Z.read(next(n for n in Z.namelist() if n.endswith("fastqc_data.txt"))).decode()
+        blk = t.split(">>Adapter Content")[1].split(">>END_MODULE")[0].strip().split("\n")
+        col = blk[1].split("\t").index("Nextera Transposase Sequence")
+        mx = max([mx] + [float(l.split("\t")[col]) for l in blk[2:]])
+    return mx
+M.update(nexRaw=f"{adapter_max('fastqc_raw'):.1f}", nexTrim=f"{adapter_max('fastqc_trimmed'):.3f}")
+(T / "de_numbers.tex").write_text("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in M.items()))
+
+for name in ["count_correlation", "wald_agreement"]:
+    shutil.copy(V / "figures" / f"{name}.pdf", F / f"{name}.pdf")
 for name in ["pca_panels", "sample_distance", "volcano", "ma_plot", "pvalue_histogram", "dispersion"]:
     shutil.copy(D / "figures" / f"{name}.pdf", F / f"{name}.pdf")
 for name in ["fgsea_hallmark", "fgsea_go_bp", "fgsea_atf4"]:
