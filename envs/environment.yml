@@ -5,6 +5,7 @@ channels:
 dependencies:
   - aria2
   - bioconductor-apeglm
+  - bioconductor-biocparallel
   - bioconductor-clusterprofiler
   - bioconductor-deseq2
   - bioconductor-fgsea
@@ -17,15 +18,18 @@ dependencies:
   - pandoc
   - python=3.11
   - r-base=4.3
+  - r-data.table
   - r-dplyr
   - r-ggplot2
   - r-ggrepel
+  - r-gtable
   - r-msigdbr
+  - r-patchwork
   - r-pheatmap
+  - r-rcolorbrewer
   - r-readr
+  - r-scales
   - r-tidyr
   - salmon=1.10.3
   - snakemake-minimal[version=">=9,<10"]
   - wget
-
-prefix: "/home/aliengrapher/micromamba/envs/venetoclax-rnaseq"
