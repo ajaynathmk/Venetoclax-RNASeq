@@ -11,7 +11,35 @@ This is a learning and portfolio project. The aim is a pipeline that someone els
 
 ---
 
+## Study and design
+
+The data come from Ding et al., *Clin Cancer Res* 2021 (PMC8448976), which tested venetoclax (BCL-2 inhibitor) with the kinase inhibitors ruxolitinib or dasatinib in Ph-like B-ALL. The question here is smaller: **what does venetoclax alone change at the RNA level after 72 h, and is it shared by the three lines?**
+
+| Cell line | Background (from the paper) |
+|---|---|
+| MUTZ5, MHH-CALL4 | Ph-like, *CRLF2*-rearranged, JAK-pathway mutation |
+| TVA-1 | *ABL1*-rearranged, derived from a patient-derived xenograft |
+
+3 lines × 2 conditions × 2 replicates = 12 samples. Each sample was sequenced on two lanes (24 runs, NovaSeq, 2 × 150 bp, unstranded, Nextera adapters). Both lanes are quantified together, so DESeq2 sees 12 samples. "Replicates" follows the authors' labels; the metadata do not show whether they are independent cultures. The venetoclax dose may differ between lines in the source study, which is not checked here.
+
+---
+
 ## Results at a glance
+
+**Quality control and quantification** (all 12 samples, no outlier, none excluded)
+
+| Item | Result |
+|---|---|
+| Read pairs (24 runs) | 454.6 M, 98.2 % passed fastp |
+| Q30 / GC | 92.4–94.3 % / 50.4–51.6 % |
+| Adapter after trimming (FastQC) | at most 0.007 % Nextera (raw: up to 30.3 %) |
+| Library type | IU (unstranded) in all samples |
+| Salmon mapping rate | 89.5–91.9 % |
+| Assigned fragments per sample | 26.3–41.6 M |
+| Transcript-level reproducibility (one sample, two runs) | up to 78 reads per isoform, 2.7 reads per gene, so analysis is at gene level |
+
+**Differential expression and enrichment**
+
 
 | Step | Result |
 |---|---|
@@ -51,6 +79,7 @@ The authors deposited their own read-count matrix (STAR + featureCounts). I comp
 Snakefile                 workflow entry point (repo root)
 config/config.yaml        samples, reference, threads, test mode, GEO counts URL
 workflow/scripts/         shell and R scripts, numbered by stage
+  00-06                   sample sheet, reference, tx2gene, Salmon index, FASTQ fetch, QC/trim, quantification
   plot_style.R            shared figure theme (sizes, fonts, palettes)
   07_deseq2.R             DESeq2 + QC figures
   08_enrichment.R         fgsea (Hallmark, GO BP, ATF4 check)
@@ -60,7 +89,7 @@ envs/
   environment.lock.yml    full resolved export (what the Docker image installs)
 metadata/                 ENA run table and sample sheet (12 samples, 24 runs)
 Notebooks/                exploratory R Markdown notebook (not part of the workflow)
-LaTeX/                    report sources
+LaTeX/                    research-article sources (main.tex, sections/, scripts/)
 Dockerfile, .dockerignore
 .github/workflows/ci.yml  continuous integration
 ```
@@ -106,6 +135,12 @@ docker run --rm \
 Replace `snakemake -n …` with the real command to run the pipeline. The `--user` and `-e` flags matter: without them the container user cannot write into your mounted folder (see *Problems we hit*). On Windows, run Docker through WSL2 with Docker Desktop's WSL integration enabled.
 
 The image is built from `envs/environment.lock.yml`, so package versions are fixed. The MSigDB gene-set data are downloaded **at build time** and cached in the image, so enrichment runs offline.
+
+---
+
+## Report
+
+`LaTeX/` holds the article. Tables, numbers and figures are generated from `results/` by `LaTeX/scripts/make_tables.py` and `make_de_tables.py`. Build with `make -C LaTeX` (needs `pdflatex`, `bibtex`, `latexmk`). Open to-do items appear as yellow boxes in the PDF. `LaTeX/PROJECT_CONTEXT.md` is the fact sheet for the text.
 
 ---
 
@@ -166,6 +201,8 @@ The image is built from `envs/environment.lock.yml`, so package versions are fix
 - **Only 41 DE genes.** Over-representation analysis is not meaningful at this size, which is why the pipeline uses rank-based fgsea.
 - **Transcriptome-only index (no decoys).** Some multi-mapping or intronic reads may be assigned to transcripts.
 - **Different pipeline from the paper.** Gene lists will not match the publication. Directional agreement and count correlation are the right reference points.
+- **MultiQC shows only the trimmed FastQC results.** Raw and trimmed files share sample names, so the raw reports are overwritten. Adapter checks read the FastQC files directly.
+- **`envs/environment.yml` has an absolute `prefix:` line** left from the export; it can be deleted.
 - **No FASTQ-level reproducibility test in CI.** CI shows that the environment builds and the workflow parses. It does not prove the numbers. The numbers were checked by running the pipeline locally (and in the container for the dry run).
 
 ---
@@ -191,7 +228,7 @@ Python 3.11, R 4.3.3, Snakemake 9.27.1, Salmon 1.10.3, fastp 0.23.4, FastQC 0.12
 
 ## Data source and credit
 
-Raw data and the authors' count matrix come from GEO GSE161939 (BioProject PRJNA679952). Please cite the original publication when using the data (PMC8448976). This repository is an independent re-analysis and is not affiliated with the authors.
+Raw data and the authors' count matrix come from GEO GSE161939 (BioProject PRJNA679952). Please cite the original publication when using the data: Ding *et al.*, Network analysis reveals synergistic genetic dependencies for rational combination therapy in Philadelphia chromosome-like acute lymphoblastic leukemia, *Clin Cancer Res* 27(18):5109–5122, 2021, doi:10.1158/1078-0432.CCR-21-0553. This repository is an independent re-analysis and is not affiliated with the authors.
 
 ## Licence
 

@@ -26,13 +26,13 @@ A 200,000-pair subset of run SRR13103044 (MHHCALL4, DMSO) was processed by hand,
 The workflow output for sample MHHCALL4\_DMSO\_1 was compared with a fresh run of the stand-alone scripts. The mapping rates were the same. At transcript level the largest difference was 78 reads for one isoform: Salmon's multi-threaded EM is not fully deterministic, and in groups of near-identical isoforms the reads can be assigned to different members in different runs. After summing to genes the largest difference was 2.7 reads, out of about 360,000 reads in total. Gene-level analysis is therefore used downstream. Only this one sample was compared.
 
 \subsection{Full run}
-The full run completed all 38 Snakemake jobs; the elapsed time after the last restart was 6\,h\,6\,min. Downloading was the bottleneck. ENA gave about 1\,MB/s from the home connection, and the rate improved to roughly 2--6\,MB/s through the university VPN and WSL mirrored networking. A network MTU of 1280 in WSL also limited the speed. At the end no raw or trimmed FASTQ files were left, as intended.
+The full processing run (download to MultiQC) completed all 38 Snakemake jobs; the elapsed time after the last restart was 6\,h\,6\,min. Downloading was the bottleneck. ENA gave about 1\,MB/s from the home connection, and the rate improved to roughly 2--6\,MB/s through the university VPN and WSL mirrored networking. A network MTU of 1280 in WSL also limited the speed. At the end no raw or trimmed FASTQ files were left, as intended.
 
 \subsection{Read quality and trimming}
 The 24 runs contained \pairsRaw{} million read pairs (\cref{tab:qc}); \pairsPass{} million (\passPct\%) passed filtering. Across the 24 runs the post-filter Q30 rate was \qThirtyMin--\qThirtyMax\%, the fraction of passing read pairs \runPassMin--\runPassMax\% and the GC content \gcMin--\gcMax\%. FastQC duplication levels were 47--57\%, which is expected for RNA-seq, the median read length was 150\,bp and the average length after trimming 130--147\,bp. The two lanes of a sample looked alike.
 
 The share of reads with trimmed adapter differed between samples, from 7\% to 34\%, but agreed between the two lanes of the same sample. This looks like a library effect (fragment size) and does not follow treatment. Salmon's mean fragment length estimate ranges from \fldMin{} to \fldMax\,bp across samples. No sample was an outlier and none was excluded.
-\todo{Adapter content after trimming was flat in FastQC on the test data; the check for the full data in the MultiQC report is still pending.}
+In the raw reads FastQC reports up to \nexRaw\% Nextera adapter content at a read position, and after trimming at most \nexTrim\%, checked in the FastQC files of all 24 runs.
 
 \begin{table}[htbp]
 \centering
@@ -99,9 +99,9 @@ None of the BCL-2 family genes that we examined was significantly changed (\cref
 \end{table}
 
 \subsection{Gene-set enrichment}
-\Cref{tab:hallmark} and \cref{fig:hallmark} show the \hmSig{} of \hmTested{} Hallmark sets with an adjusted $p<0.05$. All have a negative NES, that is, lower expression with venetoclax. The strongest are the p53 pathway (NES $-2.06$), hypoxia ($-2.03$), UV response up, and PI3K-AKT-mTOR signalling. The apoptosis set is also lower (NES $-1.56$, adjusted $p=0.013$). Of \goTested{} GO biological process sets, \goSig{} were significant and \goDown{} of them had a negative NES; \texttt{collapsePathways} reduced them to \goCollapsed{} independent terms (\cref{tab:go}, \cref{fig:go}). These include the intrinsic apoptotic signalling pathway, cytoplasmic translation and mitotic nuclear division.
+\Cref{tab:hallmark} and \cref{fig:hallmark} show the \hmSig{} of \hmTested{} Hallmark sets with an adjusted $p<0.05$. All have a negative NES, that is, lower expression with venetoclax. The strongest are the p53 pathway (NES $-2.06$), hypoxia ($-2.03$), UV response up, and PI3K-AKT-mTOR signalling. The apoptosis set is also lower (NES $-1.56$, adjusted $p=0.013$). Of \goTested{} GO biological process sets, \goSig{} were significant and \goDown{} of them had a negative NES; \texttt{collapsePathways} reduced them to \goCollapsed{} terms (\cref{tab:go}, \cref{fig:go}). These include the intrinsic apoptotic signalling pathway, cytoplasmic translation and mitotic nuclear division. Among the stress-related GO sets, the response to endoplasmic reticulum stress (NES \erNES, adjusted $p=$~\erP) and integrated stress response signalling (NES \isrNES, adjusted $p=$~\isrP) were also lower.
 
-The exploratory ATF4 motif set (ATF4\_Q2) was not significant (NES $-1.22$, $p=0.093$; \cref{fig:atf4}), although several of the most strongly down-regulated genes (\textit{TRIB3}, \textit{PSAT1}, \textit{ASS1}, \textit{SESN2}) are known ATF4 targets.
+The exploratory ATF4 motif set (ATF4\_Q2) was not significant (NES $-1.22$, $p=0.093$; \cref{fig:atf4}), although several of the most strongly down-regulated genes (\textit{TRIB3}, \textit{PSAT1}, \textit{ASS1}, \textit{SESN2}) are known ATF4 targets. None of the \deSig{} significant genes is a member of the ATF4\_Q2 set, so this set does not support the observation.
 
 \begin{table}[htbp]
 \centering
@@ -120,7 +120,7 @@ The exploratory ATF4 motif set (ATF4\_Q2) was not significant (NES $-1.22$, $p=0
 
 \begin{table}[htbp]
 \centering
-\caption{The 12 most significant of the \goCollapsed{} non-redundant GO biological process terms (fgsea, adjusted $p<0.05$).}
+\caption{The 12 most significant of the \goCollapsed{} collapsed GO biological process terms (fgsea, adjusted $p<0.05$).}
 \label{tab:go}
 \small
 \input{tables/go_table}
@@ -129,7 +129,7 @@ The exploratory ATF4 motif set (ATF4\_Q2) was not significant (NES $-1.22$, $p=0
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.9\linewidth]{figures/fgsea_go_bp.pdf}
-\caption{The 15 most significant non-redundant GO biological process terms.}
+\caption{The 15 most significant GO biological process terms after collapsing.}
 \label{fig:go}
 \end{figure}
 
@@ -140,7 +140,38 @@ The exploratory ATF4 motif set (ATF4\_Q2) was not significant (NES $-1.22$, $p=0
 \label{fig:atf4}
 \end{figure}
 
-\todo{The notebook also checks whether the Hallmark result survives median-centring of the ranking statistic and the use of only genes that passed independent filtering, and how much the leading edges of the significant sets overlap. The outputs of these checks were not saved. Run them, record the numbers and add them here.}
+\subsection{Robustness of the enrichment result}
+\label{sec:robust}
+\Cref{tab:robust} repeats the Hallmark test in two ways. After median-centring the ranking statistic, the same \hmCentred{} sets were significant and their NES barely changed. When only the genes that passed independent filtering were ranked, \hmFiltered{} sets remained significant (p53 pathway, hypoxia, UV response up and PI3K-AKT-mTOR signalling); the others, including apoptosis, were no longer significant, although their NES stayed negative. The leading edges of the significant sets share few genes: the largest Jaccard index is \jacMax{} (hypoxia and glycolysis) and the next largest \jacSecond, so the sets are not driven by one common group of genes.
 
-\subsection{Validation, per-line and interaction models}
-\pending{The comparison with the authors' GEO count matrix (Phase 8), per-line models (\texttt{\textasciitilde{} treatment}) and an interaction model have not been run. No results are reported for them.}
+The median Wald statistic is \medAll{} over all ranked genes but \medTested{} over the tested genes, of which \negTested\% are negative. The expressed genes are therefore shifted towards lower values with venetoclax. The median-centring check used the median over all ranked genes and does not remove this shift among expressed genes.
+
+\begin{table}[htbp]
+\centering
+\caption{Hallmark sets that were significant in the main analysis, under three ranking choices.}
+\label{tab:robust}
+\footnotesize
+\input{tables/robust_table}
+\end{table}
+
+\subsection{Validation against the authors' counts}
+Of our \deGenes{} genes, \vCommon{} (\vCommonPct\%) are also in the authors' matrix. The mean counts of these genes correlate with Pearson $r=\vR$ (log$_{10}$ scale; \cref{fig:valcounts}). Per sample, the Spearman correlation is \vSpMin--\vSpMax{} (median \vSpMed) and the Pearson correlation of $\log_2(\text{count}+1)$ is \vPeMin--\vPeMax.
+
+The same DESeq2 model on the authors' counts tested \vGTested{} genes and found \vGSig{} with adjusted $p<0.05$. Over \vCompared{} genes with a statistic in both analyses, the Wald statistics correlate with Pearson $r=\vWaldR$ (Spearman $\rho=\vWaldRho$), and the unshrunken log$_2$ fold changes with Spearman $\rho=\vLfcRho$ (\cref{fig:valwald}). Of our significant genes, \vOurDE{} could be compared: \vSame\% change in the same direction and \vNominal{} have a nominal $p<0.05$ with the authors' counts. \vBoth{} genes are significant in both analyses (of \vOurDE{} in ours and \vTheirs{} in theirs within the compared genes).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.55\linewidth]{figures/count_correlation.pdf}
+\caption{Mean gene counts of the 12 samples: this pipeline against the authors' matrix.}
+\label{fig:valcounts}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\linewidth]{figures/wald_agreement.pdf}
+\caption{Wald statistic of venetoclax versus DMSO from the same DESeq2 model on the two count matrices.}
+\label{fig:valwald}
+\end{figure}
+
+\subsection{Per-line and interaction models}
+\pending{Per-line models (\texttt{\textasciitilde{} treatment}) and an interaction model have not been run. No results are reported for them.}

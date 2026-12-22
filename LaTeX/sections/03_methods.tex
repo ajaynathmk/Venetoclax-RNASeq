@@ -4,7 +4,7 @@
 \label{sec:ref}
 We used GENCODE release 46 \citep{Frankish2023} (Ensembl 112 gene set, GRCh38.p14, May 2024): the comprehensive gene annotation GTF (reference chromosomes), the transcript FASTA and the primary-assembly genome FASTA. GENCODE was chosen because the FASTA and the GTF are a matched pair: the transcript IDs of the two files showed no differences. A first attempt with Ensembl 112 FASTA and GTF files gave mismatches caused by transcripts on alternative scaffolds. Release 46 was preferred over the newest release (v50) for stability; an exact match to the annotation used by the authors is not needed, only consistency between our own genome, FASTA and GTF.
 
-The GTF contains \nTx{} transcripts of \nGenes{} genes. A transcript-to-gene table (transcript, gene, gene name, gene type) was derived from it (\cref{tab:biotype}). Identifiers keep their version suffix, so \texttt{tximport} will be run with \texttt{ignoreTxVersion = FALSE}.
+The GTF contains \nTx{} transcripts of \nGenes{} genes. A transcript-to-gene table (transcript, gene, gene name, gene type) was derived from it (\cref{tab:biotype}). Identifiers keep their version suffix, so \texttt{tximport} is run with \texttt{ignoreTxVersion = FALSE}.
 
 \begin{table}[htbp]
 \centering
@@ -25,14 +25,13 @@ Raw and trimmed reads were checked with FastQC \citep{FastQC}. Reads were trimme
 Each sample was quantified with \texttt{salmon quant -l A --validateMappings --seqBias --gcBias -p 4}. The trimmed files of both lanes of a sample are passed together, so one \texttt{quant.sf} results per sample. The library type was detected automatically. The script prints the library type and mapping rate and warns below 60\% mapping.
 
 \subsection{Workflow}
-The pipeline is a Snakemake workflow \citep{Molder2021} (version 9.27.1) with one rule per stage: reference download, transcript-to-gene table, Salmon index, FASTQ download, QC and trimming, quantification and MultiQC (\cref{fig:workflow}). Each rule calls a numbered shell script that skips work already done. Paths and settings are in \texttt{config/config.yaml}. Raw and trimmed FASTQ files are declared temporary and are deleted once used, because disk space was limited. A test mode (first 200,000 read pairs of each run) was used to validate the workflow before the full run.
+The pipeline is a Snakemake workflow \citep{Molder2021} (version 9.27.1) with one rule per stage: reference download, transcript-to-gene table, Salmon index, FASTQ download, QC and trimming, quantification, MultiQC, DESeq2, enrichment, download of the authors' counts and validation (\cref{fig:workflow}). Each processing rule calls a numbered script (shell for steps 00--06, R for steps 07--09). Paths and settings are in \texttt{config/config.yaml}. Raw and trimmed FASTQ files are declared temporary and are deleted once used, because disk space was limited. A test mode (first 200,000 read pairs of each run) was used to validate the workflow before the full run; it skips the statistical steps by default, because results from subsampled data would not be meaningful.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[scale=0.88,transform shape,
   box/.style={draw,rounded corners,align=center,minimum height=0.95cm,minimum width=2.5cm,font=\footnotesize,fill=blue!6,inner sep=4pt},
   data/.style={draw,align=center,minimum height=0.95cm,minimum width=2.5cm,font=\footnotesize,fill=orange!10,inner sep=4pt},
-  future/.style={draw,dashed,rounded corners,align=center,minimum height=0.95cm,minimum width=2.8cm,font=\footnotesize,fill=gray!10,inner sep=4pt},
   arr/.style={-{Latex[length=2mm]},thick}]
   \node[data] (ena) at (0,0) {ENA run table\\PRJNA679952};
   \node[box]  (fetch) at (3.5,0) {Fetch FASTQ\\(\texttt{04})};
@@ -42,7 +41,10 @@ The pipeline is a Snakemake workflow \citep{Molder2021} (version 9.27.1) with on
   \node[box]  (idx) at (3.5,-2.4) {Salmon index\\(\texttt{01}, \texttt{03})};
   \node[box]  (t2g) at (7,-2.4) {tx2gene\\(\texttt{02})};
   \node[box]  (mqc) at (7,1.9) {MultiQC};
-  \node[future] (de) at (10.5,-2.4) {tximport $\to$ DESeq2\\enrichment (pending)};
+  \node[box]  (de) at (10.5,-2.4) {tximport + DESeq2\\(\texttt{07})};
+  \node[box]  (enr) at (10.5,-4.4) {fgsea\\(\texttt{08})};
+  \node[box]  (val) at (7,-4.4) {Validation vs GEO\\(\texttt{09})};
+  \node[data] (geo) at (3.5,-4.4) {Authors' counts\\GSE161939};
   \draw[arr] (ena) -- (fetch);
   \draw[arr] (fetch) -- (qc);
   \draw[arr] (qc) -- (quant);
@@ -51,24 +53,28 @@ The pipeline is a Snakemake workflow \citep{Molder2021} (version 9.27.1) with on
   \draw[arr] (idx.north) -- ++(0,0.9) -| ([xshift=-0.6cm]quant.south);
   \draw[arr] (qc) -- (mqc);
   \draw[arr] (quant.south) ++(0.6,0) -- ([xshift=0.6cm]de.north);
-  \draw[arr,dashed] (t2g) -- (de);
+  \draw[arr] (t2g) -- (de);
+  \draw[arr] (de) -- (enr);
+  \draw[arr] (de.south west) -- (val.north east);
+  \draw[arr] (geo) -- (val);
 \end{tikzpicture}
-\caption{Workflow structure. Solid boxes are finished steps (script numbers in parentheses); the dashed box is not yet run.}
+\caption{Workflow structure (script numbers in parentheses; blue: processing steps, orange: inputs).}
 \label{fig:workflow}
 \end{figure}
 
 \subsection{Compute environment}
-All software is installed in one micromamba environment (\texttt{venetoclax-rnaseq}, \cref{app:software}). The analysis ran on a single consumer PC under WSL2 (Ubuntu 24.04) with 6 cores and 14\,GB of RAM for WSL.
+All software is installed in one micromamba environment (\texttt{venetoclax-rnaseq}, \cref{app:software}). The analysis ran on a single consumer PC under WSL2 (Ubuntu 24.04) with 6 cores and 14\,GB of RAM for WSL. For use on other machines, a Docker image is built from a fully pinned copy of the environment (\texttt{envs/environment.lock.yml}) on the \texttt{micromamba} base image. The MSigDB gene sets are downloaded when the image is built, so that the enrichment step runs without network access. Data and results are kept outside the image.
 
 \subsection{Differential expression}
 \label{sec:de-methods}
-The analysis is in an R Markdown notebook (\texttt{Notebooks/venetoclax\_deseq2.Rmd}) run with R 4.3.3 (\cref{app:software}). Salmon estimates were summed to genes with tximport \citep{Soneson2015} using the transcript-to-gene table (\texttt{ignoreTxVersion = FALSE}). The sample table has one row per sample (12 rows), because Salmon already combined the two lanes. A DESeq2 object \citep{Love2014} was created with \texttt{DESeqDataSetFromTximport} and the design \texttt{\textasciitilde{} cell\_line + treatment}, with DMSO as reference level, so that a positive log$_2$ fold change means higher expression with venetoclax. Each cell line has its own baseline and the treatment effect is estimated across the three lines. Genes with fewer than 10 counts in at least two samples were removed, which left \deGenes{} genes. We used the Wald test with an adjusted $p$-value threshold of 0.05 (Benjamini--Hochberg with DESeq2's independent filtering \citep{Benjamini1995}). Log$_2$ fold changes were shrunken with apeglm \citep{Zhu2019} for ranking and plotting; the reported $p$-values are those of the unshrunken fit. A cut-off of $|\log_2\text{FC}|>0.3$ is used only for colouring plots, not to define significance.
+The analysis was developed in an R Markdown notebook (\texttt{Notebooks/venetoclax\_deseq2.Rmd}) and is run by the workflow as \texttt{workflow/scripts/07\_deseq2.R} with R 4.3.3 (\cref{app:software}). Salmon estimates were summed to genes with tximport \citep{Soneson2015} using the transcript-to-gene table (\texttt{ignoreTxVersion = FALSE}). The sample table has one row per sample (12 rows), because Salmon already combined the two lanes. A DESeq2 object \citep{Love2014} was created with \texttt{DESeqDataSetFromTximport} and the design \texttt{\textasciitilde{} cell\_line + treatment}, with DMSO as reference level, so that a positive log$_2$ fold change means higher expression with venetoclax. Each cell line has its own baseline and the treatment effect is estimated across the three lines. Genes without at least 10 counts in at least two samples were removed, which left \deGenes{} genes. We used the Wald test with an adjusted $p$-value threshold of 0.05 (Benjamini--Hochberg with DESeq2's independent filtering \citep{Benjamini1995}). Log$_2$ fold changes were shrunken with apeglm \citep{Zhu2019} for ranking and plotting; the reported $p$-values are those of the unshrunken fit. A cut-off of $|\log_2\text{FC}|>0.3$ is used only for colouring plots, not to define significance.
 
 For sample-level quality control, counts were transformed with the variance-stabilising transformation (\texttt{blind = TRUE}). We computed a principal component analysis on the 500 most variable genes, once on all samples and once after subtracting each gene's mean within its cell line, and Euclidean sample distances. These are for visualisation only.
 
 \subsection{Gene-set enrichment}
 \label{sec:enr-methods}
-All genes were ranked by the Wald statistic of the unshrunken result (one value per gene symbol, the one with the largest absolute value), and gene sets were tested with fgsea \citep{Korotkevich2021} (minimum set size 15, maximum 500, seed 1). Gene sets were taken from MSigDB with msigdbr: the Hallmark collection \citep{Liberzon2015} and GO biological process. Redundant GO terms were reduced with \texttt{collapsePathways}. A negative normalised enrichment score (NES) means that the set is lower with venetoclax. We also tested the motif gene set ATF4\_Q2 (MSigDB C3). This set was chosen after seeing the data and the result is exploratory. clusterProfiler \citep{Wu2021}, mentioned in the project plan, was not used.
+All genes were ranked by the Wald statistic of the unshrunken result (one value per gene symbol, the one with the largest absolute value), and gene sets were tested with fgsea \citep{Korotkevich2021} (minimum set size 15, maximum 500, seed 1, serial execution so that the results are reproducible). Gene sets were taken from MSigDB with msigdbr: the Hallmark collection \citep{Liberzon2015} and GO biological process. Redundant GO terms were reduced with \texttt{collapsePathways}. A negative normalised enrichment score (NES) means that the set is lower with venetoclax. The robustness of the Hallmark result was checked by repeating the test (i) after subtracting the median of the ranking statistic and (ii) with only the genes that passed independent filtering. The overlap between the leading-edge genes of the significant sets was measured with the Jaccard index. The $p$-values of this gene-label permutation approach are optimistic with two replicates per condition, so we treat them as a ranking aid and not as a strict error rate. We also tested the motif gene set ATF4\_Q2 (MSigDB C3). This set was chosen after seeing the data and the result is exploratory. clusterProfiler \citep{Wu2021}, mentioned in the project plan, was not used.
 
 \subsection{Validation against the authors' counts}
-\todo{Phase 8, comparison with the authors' GEO count matrix: not done yet. Describe the method once it has been run.}
+\label{sec:val-methods}
+The authors' read-count matrix was downloaded from GEO by the workflow. They aligned with STAR \citep{Dobin2013} and counted with featureCounts \citep{Liao2014} on an older annotation, whereas we used Salmon and tximport on GENCODE v46. We matched genes by Ensembl ID without the version suffix and kept the same 12 samples (\texttt{workflow/scripts/09\_validate\_vs\_geo.R}). Two comparisons were made: (i) the agreement of the gene counts, and (ii) the agreement of the venetoclax effect when the same DESeq2 model (\texttt{\textasciitilde{} cell\_line + treatment}, same low-count filter) is fitted to their counts and to ours. The authors' own analysis used limma-voom with $\text{FDR}<0.1$ and $|\log_2\text{FC}|>1$ on protein-coding genes; we did not reproduce it.
