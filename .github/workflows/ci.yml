@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["LaTeX/**", "*.md"]
+  pull_request:
+    paths-ignore: ["LaTeX/**", "*.md"]
+
+jobs:
+  image-and-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: venetoclax-rnaseq:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Tool versions
+        run: docker run --rm venetoclax-rnaseq:ci bash -c "salmon --version && fastp --version && snakemake --version"
+
+      - name: R packages load
+        run: docker run --rm venetoclax-rnaseq:ci Rscript -e 'library(DESeq2); library(fgsea); library(patchwork); library(msigdbr); cat("R packages OK\n")'
+
+      - name: R scripts parse
+        run: >
+          docker run --rm venetoclax-rnaseq:ci Rscript -e
+          'for (f in list.files("workflow/scripts", "[.]R$", full.names = TRUE)) { parse(f); cat("parses:", f, "\n") }'
+
+      - name: MSigDB cached (offline)
+        run: docker run --rm --network none venetoclax-rnaseq:ci Rscript -e 'x <- msigdbr::msigdbr(species="Homo sapiens", collection="H"); stopifnot(nrow(x) > 5000); cat(nrow(x), "rows, offline OK\n")'
+
+      - name: Snakemake dry run
+        run: docker run --rm venetoclax-rnaseq:ci snakemake -n -c2 --resources net=2
