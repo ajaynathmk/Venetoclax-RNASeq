@@ -63,7 +63,7 @@ The pipeline is a Snakemake workflow \citep{Molder2021} (version 9.27.1) with on
 \end{figure}
 
 \subsection{Compute environment}
-All software is installed in one micromamba environment (\texttt{venetoclax-rnaseq}, \cref{app:software}). The analysis ran on a single consumer PC under WSL2 (Ubuntu 24.04) with 6 cores and 14\,GB of RAM for WSL. For use on other machines, a Docker image is built from a fully pinned copy of the environment (\texttt{envs/environment.lock.yml}) on the \texttt{micromamba} base image. The MSigDB gene sets are downloaded when the image is built, so that the enrichment step runs without network access. Data and results are kept outside the image.
+All software is installed in one micromamba environment (\texttt{venetoclax-rnaseq}, \cref{app:software}). The analysis ran on a single consumer PC under WSL2 (Ubuntu 24.04) with 6 cores and 14\,GB of RAM for WSL. For use on other machines, a Docker image is built from the fully resolved lock file of the environment (\texttt{envs/environment.lock.yml}, derived from \texttt{envs/environment.yml}) on the \texttt{micromamba} base image. The MSigDB gene sets are downloaded when the image is built, so that the enrichment step runs without network access. Data and results are kept outside the image.
 
 \subsection{Differential expression}
 \label{sec:de-methods}
