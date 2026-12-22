@@ -1,30 +1,31 @@
 name: venetoclax-rnaseq
 channels:
-  - conda-forge
   - bioconda
-  - nodefaults
+  - conda-forge
 dependencies:
-  - python=3.11
-  - pandas
-  - snakemake-minimal>=9,<10
-  - wget
-  # --- command-line tools ---
-  - salmon=1.10.3
+  - aria2
+  - bioconductor-apeglm
+  - bioconductor-clusterprofiler
+  - bioconductor-deseq2
+  - bioconductor-fgsea
+  - bioconductor-org.hs.eg.db
+  - bioconductor-tximport
   - fastp=0.23.4
   - fastqc=0.12.1
   - multiqc=1.25
-  # --- R and packages ---
+  - pandas
+  - pandoc
+  - python=3.11
   - r-base=4.3
-  - r-readr
   - r-dplyr
-  - r-tidyr
   - r-ggplot2
   - r-ggrepel
-  - r-pheatmap
   - r-msigdbr
-  - bioconductor-deseq2
-  - bioconductor-tximport
-  - bioconductor-apeglm
-  - bioconductor-clusterprofiler
-  - bioconductor-org.hs.eg.db
-  - bioconductor-fgsea
+  - r-pheatmap
+  - r-readr
+  - r-tidyr
+  - salmon=1.10.3
+  - snakemake-minimal[version=">=9,<10"]
+  - wget
+
+prefix: "/home/aliengrapher/micromamba/envs/venetoclax-rnaseq"

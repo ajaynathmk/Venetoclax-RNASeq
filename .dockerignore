@@ -1,0 +1,10 @@
+.git
+.snakemake
+data/
+results/
+results_test/
+resources/
+logs/
+LaTeX/
+Notebooks/
+*.html
