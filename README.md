@@ -40,7 +40,7 @@ The write-up (LaTeX sources) is in [`LaTeX/`](LaTeX/). Build it with `make -C La
 |---|---|
 | Study | GEO GSE161939 (BioProject PRJNA679952) |
 | Organism | *Homo sapiens* |
-| Cell lines | MHH-cALL-4, MUTZ-5, TVA-1 (Ph-like ALL) |
+| Cell lines | MHH-cALL-4, MUTZ-5, TVA-1 (Ph-like ALL); written MHHCALL4, MUTZ5, TVA1 in the sample sheet |
 | Comparison used here | venetoclax vs DMSO |
 | Samples used | 12 (3 cell lines × 2 treatments × 2 replicates) |
 | Sequencing runs | 24 (two runs per sample, quantified together) |
@@ -114,8 +114,7 @@ docker run --rm \
 ### Option 2: micromamba
 
 ```bash
-# use the lock file: environment.yml is currently missing some packages (see below)
-micromamba create -n venetoclax-rnaseq -f envs/environment.lock.yml
+micromamba create -n venetoclax-rnaseq -f envs/environment.yml
 micromamba activate venetoclax-rnaseq
 
 snakemake -n                                              # dry run
@@ -130,8 +129,8 @@ snakemake -c6 --resources net=2 --rerun-incomplete        # full run
 
 | File | Purpose |
 |---|---|
-| `envs/environment.yml` | Short, hand-maintained package list. **Known gap:** it does not list `patchwork`, `gtable`, `scales`, `RColorBrewer`, `data.table` or `BiocParallel`, which the R scripts need, and it contains an absolute `prefix:` line. |
-| `envs/environment.lock.yml` | Full resolved export (419 packages). The Docker image installs from this, and it is the file to use for an exact environment. |
+| `envs/environment.yml` | Short, hand-maintained package list. Edit this one. |
+| `envs/environment.lock.yml` | Full resolved export (417 packages). The Docker image installs from this, and it is the file to use for an exact environment. |
 
 ### Settings
 
@@ -174,12 +173,12 @@ Optional, not in the file: `--config test_stats=true` also runs the statistics s
 
 QC outputs are the FastQC/MultiQC reports and, from DESeq2, a PCA, a sample-to-sample distance heatmap, a p-value histogram and a dispersion plot (`results/DESeq2/`).
 
-- **Reads.** 454.6 M read pairs in 24 runs, 98.2 % passed fastp; Q30 92.4 to 94.3 %, GC 50.4 to 51.6 %. After trimming, Nextera adapter content is at most 0.007 % (raw: up to 30.3 %).
+- **Reads.** 454.6 M read pairs in 24 runs, 98.2 % passed fastp; post-filter Q30 92.4 to 94.3 %, GC 50.4 to 51.6 %. After trimming, Nextera adapter content is at most 0.007 % (raw: up to 30.3 %).
 - **Salmon.** Library type IU (unstranded) in all 12 samples; mapping rate 89.5 to 91.9 %; 26.3 to 41.6 M assigned fragments per sample. No sample was an outlier and none was excluded.
 - **Independent filtering is substantial.** 8,627 genes were set aside because their mean count was below about 173, which is expected when most genes have low counts.
 - **Quantification agrees with the authors' counts.** Per-sample Spearman correlation 0.934 to 0.941, and mean-count agreement (log10, Pearson) 0.920.
 - **Gene matching.** 93.1 % of my genes (18,011 of 19,346) are found in the authors' matrix after stripping versions.
-- **MultiQC limitation.** Raw and trimmed FastQC files share sample names, so the MultiQC report shows only the trimmed ones. Raw-read adapter content was read from the FastQC files directly.
+- **MultiQC limitation.** Raw and trimmed FastQC files share sample names, so the MultiQC report shows only the trimmed ones. The report reads raw-read adapter content from the FastQC files directly.
 
 The PCA, distance and dispersion figures are produced for every run. Read them before trusting the DE call; they are the main check that the cell line, not the treatment, dominates the variance.
 
@@ -278,7 +277,7 @@ workflow/scripts/          numbered shell and R scripts
   08_enrichment.R          fgsea (Hallmark, GO BP, ATF4)
   09_validate_vs_geo.R     comparison with the authors' counts
 envs/
-  environment.yml          short package list (see known gap above)
+  environment.yml          short package list
   environment.lock.yml     full resolved export (used by Docker)
 metadata/                  ENA run table
 Notebooks/                 exploratory R Markdown notebook
@@ -301,7 +300,7 @@ Raw FASTQ files, the reference, Salmon output and `results/` are excluded from v
 - **GO collapsed term count changes between runs (124 vs 123).** Parallel fgsea is not deterministic. The script registers `SerialParam(RNGseed = 1)`; make sure that line is present.
 - **msigdbr tries to download data and fails offline.** It fetches data on first use. The Docker build caches it. For native installs, run it once online.
 - **`08_enrichment.R` or the Snakefile will not parse.** Check for stray characters or a lost closing parenthesis (`STATS_TARGETS`). `Rscript -e 'invisible(parse("workflow/scripts/08_enrichment.R"))'` finds R syntax errors quickly.
-- **A script fails with a missing R package (for example `patchwork`).** The package is in `environment.lock.yml` but not in `environment.yml`. Create the environment from the lock file, or add the package to `environment.yml`.
+- **A script fails with a missing R package.** Rebuild the environment from `envs/environment.yml`, or use `envs/environment.lock.yml` for the exact set.
 - **Downloads hang or fail under WSL2 with eduVPN connected.** Disconnect the VPN for the fetch step and keep `--resources net=2`.
 - **Authors' matrix does not read cleanly.** Its header has one field fewer than the data rows. The validation script handles this; do not edit the file.
 - **GEO pages are unreachable from some environments** (CAPTCHA, robots rules). Download the matrix with `wget` using `geo_counts_url`.
@@ -314,7 +313,7 @@ Raw FASTQ files, the reference, Salmon output and `results/` are excluded from v
 Python 3.11, R 4.3.3, Snakemake 9.27.1, Salmon 1.10.3, fastp 0.23.4, FastQC 0.12.1, MultiQC 1.25.2, tximport 1.30.0, DESeq2 1.42.0, apeglm 1.24.0, fgsea 1.28.0, msigdbr 25.1.1. Exact versions are in `envs/environment.lock.yml`.
 
 - Original dataset: GEO GSE161939 (BioProject PRJNA679952). Publication: Ding Y-Y, et al. Network analysis reveals synergistic genetic dependencies for rational combination therapy in Philadelphia chromosome-like acute lymphoblastic leukemia. *Clin Cancer Res* 27:5109 (2021), doi:10.1158/1078-0432.CCR-21-0553 (PMC8448976).
-- Frankish A, et al. GENCODE 2021. *Nucleic Acids Research* 49:D916 (2021).
+- Frankish A, et al. GENCODE: reference annotation for the human and mouse genomes in 2023. *Nucleic Acids Research* 51:D942 (2023).
 - Patro R, et al. Salmon provides fast and bias-aware quantification of transcript expression. *Nature Methods* 14:417 (2017).
 - Soneson C, Love MI, Robinson MD. Differential analyses for RNA-seq: transcript-level estimates improve gene-level inferences. *F1000Research* 4:1521 (2015).
 - Love MI, Huber W, Anders S. Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2. *Genome Biology* 15:550 (2014).
